@@ -1,11 +1,11 @@
-/* Ядро приложения: состояние, XP, ранги, достижения, уведомления. */
+﻿/* Ядро приложения: состояние, XP, ранги, достижения, уведомления. */
 (function () {
   'use strict';
 
   const COURSE = window.COURSE;
   const KEY = 'speedread14_v1';
-  const VERSION = '1.9.2';
-  const VERSION_DATE = '24.11.2026';
+  const VERSION = '1.10.1';
+  const VERSION_DATE = '05.12.2026';
 
   const RANKS = COURSE.ranks;
   const ACH = COURSE.achievements;
@@ -353,3 +353,4 @@
     renderHud, toast, confetti, modal, wake
   };
 })();
+

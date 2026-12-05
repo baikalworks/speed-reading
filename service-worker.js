@@ -1,5 +1,5 @@
-/* Service worker: офлайн-кэш курса. При обновлении файлов поднимите VERSION. */
-const VERSION = 'sr14-v15';
+﻿/* Service worker: офлайн-кэш курса. При обновлении файлов поднимите VERSION. */
+const VERSION = 'sr14-v17';
 const CACHE = 'skorochtenie-' + VERSION;
 
 const ASSETS = [
@@ -62,7 +62,28 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Аудио не кэшируем: файлы крупные, а Range-запросы ломают кэш.
+  // Аудио озвучки теории кладём в кэш: иначе на телефоне при плохой сети
+  // первый запуск mp3 обрывается и воспроизведение молчит.
+  // Служебную папку /audio/theory/ кэшируем, а остальное аудио — нет:
+  // крупные файлы и Range-запросы кэш ломают.
+  if (url.pathname.indexOf('/audio/theory/') >= 0) {
+    const AUDIO_CACHE = 'skorochtenie-audio-' + VERSION;
+    event.respondWith((async () => {
+      const cache = await caches.open(AUDIO_CACHE);
+      const hit = await cache.match(req);
+      if (hit) return hit;
+      try {
+        const res = await fetch(req);
+        if (res && res.ok && res.status === 200) cache.put(req, res.clone());
+        return res;
+      } catch (e) {
+        return new Response('', { status: 504, statusText: 'audio offline' });
+      }
+    })());
+    return;
+  }
+
+  // Остальное аудио не кэшируем: файлы крупные, а Range-запросы ломают кэш.
   if (url.pathname.indexOf('/audio/') >= 0) return;
 
   // Навигация: сначала сеть, при отсутствии — сохранённая оболочка.
@@ -96,3 +117,4 @@ self.addEventListener('fetch', (event) => {
     return hit || (await network) || new Response('', { status: 504 });
   })());
 });
+

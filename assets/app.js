@@ -3,7 +3,7 @@
   'use strict';
 
   const A = window.App, C = A.COURSE;
-  const { $, $$, esc, fmtNum, fmtTime, pct } = A;
+  const { $, $$, esc, wc, fmtNum, fmtTime, pct } = A;
   const view = $('#view');
 
   const TYPE_LABEL = {
@@ -58,20 +58,13 @@
     const menu = $('#theme-menu');
     if (menu) menu.hidden = true;
     $$('[data-theme-choice]').forEach(b => b.classList.toggle('on', b.dataset.themeChoice === t));
-    if (!silent && parseHash().name === 'progress') render();
+    // Только перекрасить карточки выбора, не перерисовывая страницу:
+    // render() уводит прокрутку в начало, и пользователь теряет место, где был.
+    $$('[data-theme-card]').forEach(b => b.classList.toggle('on', b.dataset.themeCard === t));
   }
   function initTheme() {
     applyTheme(currentTheme(), true);
-    const btn = $('#btn-theme'), menu = $('#theme-menu');
-    if (!btn || !menu) return;
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      menu.hidden = !menu.hidden;
-      btn.setAttribute('aria-expanded', String(!menu.hidden));
-    });
-    document.addEventListener('click', (e) => {
-      if (!e.target.closest('.theme-wrap')) { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
-    });
+    // Выбор темы живёт на экране «Настройки»; в шапке кнопки темы больше нет.
     $$('[data-theme-choice]').forEach(b => b.addEventListener('click', () => applyTheme(b.dataset.themeChoice)));
   }
 
@@ -81,6 +74,7 @@
     const m = h.match(/^\/day\/(\d+)/);
     if (m) return { name: 'day', day: Math.max(1, Math.min(14, +m[1])) };
     if (h === '/progress') return { name: 'progress' };
+    if (h === '/settings') return { name: 'settings' };
     if (h === '/train') return { name: 'train' };
     if (h === '/cheat') return { name: 'cheat' };
     return { name: 'home' };
@@ -96,8 +90,11 @@
     $$('.mainnav a').forEach(a => a.classList.remove('on'));
     const nav = $('.mainnav a[data-nav="' + (r.name === 'day' ? 'home' : r.name) + '"]');
     if (nav) nav.classList.add('on');
+    const settBtn = $('#btn-settings');
+    if (settBtn) settBtn.classList.toggle('on', r.name === 'settings');
     if (r.name === 'day') renderDay(r.day);
     else if (r.name === 'progress') renderProgress();
+    else if (r.name === 'settings') renderSettings();
     else if (r.name === 'train') renderTrain();
     else if (r.name === 'cheat') renderCheat();
     else { if (A.state.mode === 'kids') renderKids(); else renderHome(); }
@@ -753,58 +750,103 @@
           : '<p class="empty">Пока пусто. Дневник появляется после рефлексий в уроках 1, 11, 13 и 14.</p>') +
         '</div></div>' +
 
-      '<div class="section"><div class="section-head"><h2>Оформление</h2>' +
-      '<span class="hint">тема применяется сразу и запоминается</span></div>' +
-        '<div class="theme-cards">' +
-          [['paper', '#3b6ef5', 'Бумага', 'светлая, синий акцент'],
-           ['graphite', '#0e1014', 'Графит', 'тёмная, для вечера'],
-           ['sand', '#a1521a', 'Тёплая бумага', 'сепия, издательский вид']]
-            .map(t => '<button type="button" class="theme-card' + (currentTheme() === t[0] ? ' on' : '') +
-              '" data-theme-card="' + t[0] + '"><i style="background:' + t[1] + '"></i>' +
-              '<span><b style="display:block;font-size:13px">' + t[2] + '</b>' +
-              '<span style="font-size:11.5px;color:var(--muted)">' + t[3] + '</span></span></button>').join('') +
-        '</div></div>' +
-
-      '<div class="section"><div class="section-head"><h2>Данные</h2></div>' +
+      '<div class="section"><div class="section-head"><h2>Настройки</h2>' +
+      '<span class="hint">тема, время и доступ к дням — вынесены из «Прогресса»</span></div>' +
         '<div class="panel panel-pad" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">' +
-          '<span class="muted" style="font-size:13px">Время в день:</span>' +
-          [20, 25, 30, 35, 40].map(m => '<button class="choice' + ((st.dailyMinutes || 20) === m ? ' on' : '') +
-            '" data-budget="' + m + '">' + m + '</button>').join('') +
-          '<span class="hint" style="margin-left:6px">больше 20 минут — добавляются тренажёры и чтение с таймером</span>' +
-        '</div>' +
-        '<div class="panel panel-pad" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">' +
-          '<button class="btn btn-ghost btn-sm" data-export>Скачать прогресс (JSON)</button>' +
-          '<button class="btn btn-ghost btn-sm" data-install>Установить на телефон</button>' +
-          '<button class="btn btn-ghost btn-sm" data-free>' + (st.freeMode ? 'Включить последовательный режим' : 'Открыть все дни') + '</button>' +
-          '<button class="btn btn-ghost btn-sm" data-reset style="color:#a12a20;border-color:#f3d3cf">Начать заново</button>' +
+          '<a class="btn btn-ghost btn-sm" href="#/settings">Открыть настройки</a>' +
+          '<span class="muted" style="font-size:13px">Тема: ' +
+            (currentTheme() === 'graphite' ? 'Графит' : currentTheme() === 'sand' ? 'Тёплая бумага' : 'Бумага') +
+            ' · ' + (st.dailyMinutes || 20) + ' минут в день' +
+            (st.freeMode ? ' · все дни открыты' : '') + '</span>' +
         '</div>' +
         '<p class="footer-note">' + esc(C.meta.note) + '</p>' +
         '<p class="footer-note">Версия ' + A.VERSION + ' · ' + A.VERSION_DATE + '</p></div>' +
       '</div>';
 
     $('[data-export]', view).addEventListener('click', () => {
-      const blob = new Blob([JSON.stringify(A.state, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'skorochtenie-progress.json';
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    });
-    $('[data-free]', view).addEventListener('click', () => {
-      A.state.freeMode = !A.state.freeMode;
-      A.save();
-      renderProgress();
-      A.toast(A.state.freeMode ? 'Все дни открыты' : 'Снова последовательный режим', '', '✓');
+      exportProgress();
     });
     const instBtn = $('[data-install]', view);
     if (instBtn) instBtn.addEventListener('click', installHelp);
-    $$('[data-theme-card]', view).forEach(b => b.addEventListener('click', () => applyTheme(b.dataset.themeCard)));
+    $('[data-reset]', view).addEventListener('click', confirmReset);
+  }
+
+  /* ------------------------------ настройки ---------------------------- */
+  function exportProgress() {
+    const blob = new Blob([JSON.stringify(A.state, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'skorochtenie-progress.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  function renderSettings() {
+    const st = A.state;
+    const themes = [['paper', '#3b6ef5', 'Бумага', 'светлая, синий акцент'],
+                    ['graphite', '#0e1014', 'Графит', 'тёмная, для вечера'],
+                    ['sand', '#a1521a', 'Тёплая бумага', 'сепия, издательский вид']];
+    view.innerHTML =
+      '<div class="view">' +
+      '<div class="section-head" style="margin-top:6px"><h1 style="font-size:30px">Настройки</h1>' +
+      '<span class="hint">изменения сохраняются сразу</span></div>' +
+
+      '<div class="section"><div class="section-head"><h2>Оформление</h2>' +
+      '<span class="hint">тема применяется сразу и запоминается</span></div>' +
+        '<div class="theme-cards">' +
+          themes.map(t => '<button type="button" class="theme-card' + (currentTheme() === t[0] ? ' on' : '') +
+            '" data-theme-card="' + t[0] + '"><i style="background:' + t[1] + '"></i>' +
+            '<span><b style="display:block;font-size:13px">' + t[2] + '</b>' +
+            '<span style="font-size:11.5px;color:var(--muted)">' + t[3] + '</span></span></button>').join('') +
+        '</div></div>' +
+
+      '<div class="section"><div class="section-head"><h2>Сколько времени в день</h2></div>' +
+        '<div class="panel panel-pad" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">' +
+          '<span class="muted" style="font-size:13px">Время в день:</span>' +
+          [20, 25, 30, 35, 40].map(m => '<button class="choice' + ((st.dailyMinutes || 20) === m ? ' on' : '') +
+            '" data-budget="' + m + '">' + m + '</button>').join('') +
+          '<span class="hint" style="margin-left:6px">больше 20 минут — добавляются тренажёры и чтение с таймером</span>' +
+        '</div></div>' +
+
+      '<div class="section"><div class="section-head"><h2>Доступ к дням</h2>' +
+        '<span class="hint">по умолчанию дни открываются по порядку</span></div>' +
+        '<div class="panel panel-pad">' +
+          '<label class="switch" style="font-size:14px;color:var(--ink);gap:10px">' +
+            '<input type="checkbox" data-free-toggle' + (st.freeMode ? ' checked' : '') + '> Открыть все 14 дней сразу' +
+          '</label>' +
+          '<p class="muted" style="font-size:13px;margin:8px 0 0">Снятая галочка возвращает последовательный режим: ' +
+            'следующий день открывается после закрытия предыдущего.</p>' +
+        '</div></div>' +
+
+      '<div class="section"><div class="section-head"><h2>Данные</h2></div>' +
+        '<div class="panel panel-pad" style="display:flex;gap:10px;flex-wrap:wrap">' +
+          '<button class="btn btn-ghost btn-sm" data-export>Скачать прогресс (JSON)</button>' +
+          '<button class="btn btn-ghost btn-sm" data-install>Установить на телефон</button>' +
+          '<button class="btn btn-ghost btn-sm" data-reset style="color:#a12a20;border-color:#f3d3cf">Начать заново</button>' +
+        '</div>' +
+        '<p class="footer-note">' + esc(C.meta.note) + '</p>' +
+        '<p class="footer-note">Версия ' + A.VERSION + ' · ' + A.VERSION_DATE + '</p></div>' +
+      '</div>';
+
+    $$('[data-theme-card]', view).forEach(b => b.addEventListener('click', () => {
+      applyTheme(b.dataset.themeCard);
+      A.toast('Тема: ' + b.querySelector('b').textContent, '', '✓');
+    }));
+    const freeToggle = $('[data-free-toggle]', view);
+    if (freeToggle) freeToggle.addEventListener('change', () => {
+      A.state.freeMode = freeToggle.checked;
+      A.save();
+      A.toast(freeToggle.checked ? 'Все дни открыты' : 'Снова последовательный режим', '', '✓');
+    });
     $$('[data-budget]', view).forEach(b => b.addEventListener('click', () => {
       A.state.dailyMinutes = +b.dataset.budget;
       A.save();
-      renderProgress();
+      $$('[data-budget]', view).forEach(x => x.classList.toggle('on', x === b));
       A.toast('План: ' + b.dataset.budget + ' минут в день', '', '✓');
     }));
+    $('[data-export]', view).addEventListener('click', exportProgress);
+    const instBtn = $('[data-install]', view);
+    if (instBtn) instBtn.addEventListener('click', installHelp);
     $('[data-reset]', view).addEventListener('click', confirmReset);
   }
 
@@ -922,10 +964,16 @@
       xp: spec.xp,
       params: trainParams(spec, eff, textConf)
     };
-    let host = document.getElementById('train-host');
-    if (!host) { host = document.createElement('div'); host.id = 'train-host'; }
-    card.insertAdjacentElement('afterend', host);
-    host.style.margin = '14px 0';
+    // Хост тренажёра живёт ВНЕ сетки карточек: в детском режиме карточки лежат
+    // в grid, и вставка «после карточки» делала из тренажёра узкую колонку-полоску.
+    let host = document.getElementById('train-host') || document.getElementById('kids-host');
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'train-host';
+      (document.getElementById('view') || document.body).appendChild(host);
+    }
+    host.style.margin = '18px 0 4px';
+    host.style.width = '100%';
     host.innerHTML = '';
     const box = document.createElement('div');
     box.className = 'ex';
@@ -969,7 +1017,12 @@
       }
     };
     window.Train[ex.type](body, ex, ctx);
-    box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // Прокручиваем к тренажёру сразу: без этого на телефоне кажется, что кнопка
+    // не нажалась — тренажёр открывается ниже экрана. Отступ сверху — под липкую шапку.
+    const head = box.getBoundingClientRect().top + window.pageYOffset;
+    window.scrollTo({ top: Math.max(0, head - 84), behavior: 'smooth' });
+    box.classList.add('fresh');
+    setTimeout(() => box.classList.remove('fresh'), 1600);
   }
 
   function renderTrain() {
@@ -1630,6 +1683,8 @@
   if (!location.hash) location.hash = '#/home';
   window.addEventListener('hashchange', render);
   document.getElementById('btn-help').addEventListener('click', helpModal);
+  const settBtn0 = document.getElementById('btn-settings');
+  if (settBtn0) settBtn0.addEventListener('click', () => { location.hash = '#/settings'; });
   render();
   if (!A.state.name && !A.state.xp && !Object.keys(A.state.days).length) {
     onboarding();

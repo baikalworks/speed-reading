@@ -398,6 +398,26 @@ textarea.input{resize:vertical;min-height:110px;line-height:1.55}
   .rsvp-stage{font-size:28px;height:180px}
   .tabs{overflow:auto}
 }
+
+/* Узкие телефоны: в шапке три кнопки и счётчики, при 360 px они не влезают.
+   Убираем подписи и ужимаем счётчики — кнопки остаются нажимаемыми. */
+@media (max-width:420px){
+  .hud{gap:8px}
+  .hud-streak{padding:4px 9px;font-size:12px}
+  .hud-streak .hud-sub{display:none}
+  .hud-xp{width:74px}
+  .rankline{font-size:10.5px;gap:4px}
+  .rankline #hud-xp{font-size:10px}
+  .icon-btn{width:30px;height:30px;flex:0 0 auto}
+  .topbar{gap:6px;padding-left:calc(10px + env(safe-area-inset-left));
+    padding-right:calc(10px + env(safe-area-inset-right))}
+  .brand-text{font-size:15px}
+  .brand-text small{font-size:10.5px}
+  .brand-mark{width:32px;height:32px;font-size:14px}
+}
+@media (max-width:360px){
+  .hud-xp{display:none}
+}
 @media print{
   .topbar,.hud,.tabs,#toasts,#fx,.reader-controls{display:none}
   body{background:#fff}
@@ -415,10 +435,11 @@ main{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
 button,.opt,.day,label{touch-action:manipulation}
 
 .install-bar{
-  position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));
-  transform:translateX(-50%);z-index:60;
-  width:min(560px, calc(100% - 24px));
-  display:flex;align-items:center;gap:12px;
+  /* Прибиваем по краям и центрируем через margin: ширина не зависит от 100%,
+     поэтому плашка не вылезает за экран на узких телефонах. */
+  position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));
+  margin:0 auto;max-width:560px;z-index:60;box-sizing:border-box;
+  display:flex;align-items:center;gap:12px;flex-wrap:nowrap;
   padding:12px 14px;border-radius:16px;
   background:#14161b;color:#fff;box-shadow:0 20px 45px -18px rgba(0,0,0,.6);
   animation:toastIn .35s cubic-bezier(.2,.9,.3,1.1) both;
@@ -603,8 +624,10 @@ button,.opt,.day,label{touch-action:manipulation}
 [data-theme="paper"]{--accent:#2f5fe0;--accent-2:#1d47bd}
 
 /* Полоса «как устроен день» */
-.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;flex:1;min-width:340px}
-.flow-step{display:flex;gap:10px;align-items:flex-start}
+.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;flex:1;min-width:0}
+.flow-step{display:flex;gap:10px;align-items:flex-start;min-width:0}
+.flow-step > div{min-width:0}
+.flow-step b,.flow-step span{overflow-wrap:anywhere}
 .flow-step .n{width:26px;height:26px;border-radius:8px;background:var(--accent-soft);color:var(--accent-2);
   display:grid;place-items:center;font-size:12px;font-weight:800;flex:none}
 .flow-step b{display:block;font-size:13.5px;letter-spacing:-.01em}
@@ -737,8 +760,11 @@ button,.opt,.day,label{touch-action:manipulation}
 .track h3{font-size:16.5px}
 .track p{font-size:13px;color:var(--muted);margin:0}
 .levels{display:flex;gap:8px;flex-wrap:wrap}
-.lvl{width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--muted);
-  font-weight:800;font-size:13px;cursor:pointer}
+/* Ширина по содержимому: подписи «5×5 · 50» в 34 px не влезают и наезжают друг на друга.
+   Высота не меньше 44 px — иначе на телефоне палец промахивается мимо кнопки. */
+.lvl{min-width:44px;min-height:44px;padding:6px 11px;border-radius:11px;border:1px solid var(--line);
+  background:var(--soft);color:var(--muted);font-weight:800;font-size:12.5px;line-height:1.15;
+  cursor:pointer;white-space:nowrap;flex:0 0 auto;touch-action:manipulation}
 .lvl.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-2)}
 .lvl.passed{background:var(--green-soft);border-color:#bfe7d8;color:#0b6b51}
 .lvl.locked{opacity:.45;cursor:not-allowed}
@@ -773,19 +799,25 @@ body[data-theme="graphite"] .kids-hero p{color:var(--muted)}
 .kids-stars{display:inline-flex;align-items:center;gap:8px;margin-top:14px;background:rgba(255,255,255,.7);
   border-radius:999px;padding:6px 14px;font-weight:800;font-size:14px}
 body[data-theme="graphite"] .kids-stars{background:rgba(255,255,255,.08)}
-.kids-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.kids-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;align-items:start}
 .kid-card{border-radius:18px;padding:18px;background:var(--panel);border:1px solid var(--line);
-  display:flex;flex-direction:column;gap:10px;box-shadow:0 10px 24px -20px rgba(0,0,0,.4)}
+  display:flex;flex-direction:column;gap:10px;box-shadow:0 10px 24px -20px rgba(0,0,0,.4);min-width:0}
 .kid-card .top{display:flex;align-items:center;gap:10px}
-.kid-card h3{font-size:18px}
+.kid-card h3{font-size:18px;min-width:0;overflow-wrap:anywhere}
 .kid-card p{font-size:13px;color:var(--muted);margin:0}
-.kid-levels{display:flex;gap:8px}
-.kid-lvl{width:44px;height:44px;border-radius:14px;border:1px solid var(--line);font-size:17px;font-weight:800;
-  background:var(--soft);color:var(--muted);cursor:pointer}
+.kid-levels{display:flex;gap:8px;flex-wrap:wrap}
+.kid-lvl{min-width:44px;min-height:44px;padding:0 10px;border-radius:14px;border:1px solid var(--line);
+  font-size:16px;font-weight:800;background:var(--soft);color:var(--muted);cursor:pointer;
+  flex:0 0 auto;touch-action:manipulation}
 .kid-lvl.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-2)}
 .kid-lvl.passed{background:var(--green-soft);border-color:#bfe7d8;color:#0b6b51}
 .kid-lvl.locked{opacity:.4;cursor:not-allowed}
 .kid-card .emoji{font-size:26px;line-height:1}
+
+/* Тренажёр всегда на всю ширину, а не колонкой в сетке карточек. */
+#train-host,#kids-host{display:block;width:100%;grid-column:1/-1}
+#train-host .ex,#kids-host .ex{margin-bottom:0}
+.fresh{animation:riseIn .4s ease both;box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent)}
 
 /* закреплённая полоса озвучки */
 .topbar{flex-wrap:wrap}
