@@ -307,9 +307,10 @@
         '<div class="reader-controls">' +
           '<button class="btn btn-primary" data-start>Старт</button>' +
           '<button class="btn btn-ghost" data-pause disabled>Пауза</button>' +
+          (mode === 'rsvp' ? '<button class="btn btn-ghost" data-accel title="Темп растёт от начала текста к концу">Ускорение</button>' : '') +
           '<button class="btn btn-ghost btn-sm" data-restart>Заново</button>' +
           '<div class="timer" data-timer>00:00</div>' +
-          '<span class="muted">' + esc(titleNote) + '</span>' +
+          '<span class="muted" data-rate-hint>' + esc(titleNote) + '</span>' +
         '</div>' +
         '<div class="bar" style="height:6px;margin:0 0 14px"><i data-progress style="width:0"></i></div>' +
         (mode === 'rsvp'
@@ -563,7 +564,31 @@
       .reduce((acc, par) => acc.concat(par.trim().split(/\s+/)), []);
     const total = flat.length;
     const chunk = p.chunk || (mode === 'pacer' ? (wpm < 300 ? 2 : (wpm < 380 ? 3 : 4)) : 1);
-    const stepMs = chunk / wpm * 60000;
+    const baseStepMs = chunk / wpm * 60000;
+
+    // Ускорение по градиенту: в начале текста темп равен стартовому,
+    // к последнему слову он доходит до ACCEL_TO × стартового.
+    // Кнопка включает и выключает режим; темп пересчитывается на каждом шаге.
+    const ACCEL_TO = 2.6;
+    let accel = false;
+    let stepMs = baseStepMs;
+
+    const accelBtn = body.querySelector('[data-accel]');
+    const rateHint = body.querySelector('[data-rate-hint]');
+    function currentStepMs() {
+      if (!accel || mode !== 'rsvp') return baseStepMs;
+      const k = total > 1 ? ptr / (total - 1) : 0;          // 0 → начало, 1 → конец
+      const speedMul = 1 + (ACCEL_TO - 1) * k;              // насколько быстрее
+      return baseStepMs / speedMul;
+    }
+    function updateHint() {
+      if (rateHint && mode === 'rsvp') {
+        const eff = Math.round(wpm * (accel ? 1 + (ACCEL_TO - 1) * (total > 1 ? ptr / (total - 1) : 0) : 1));
+        rateHint.textContent = accel
+          ? 'Темп растёт: ' + wpm + ' → ' + Math.round(wpm * ACCEL_TO) + ' сл/мин, сейчас ≈ ' + eff
+          : note;
+      }
+    }
 
     let ptr = 0, running = false, done = false, elapsed = 0, startAt = 0;
     let stepper = null, ticker = null, spans = [];
@@ -588,12 +613,20 @@
           Math.round(ptr / total * 100) + '%</small>';
       }
       if (progEl) progEl.style.width = Math.min(100, ptr / total * 100) + '%';
+      updateHint();
     }
 
     function step() {
       ptr += chunk;
       if (ptr >= total) { finish(); return; }
       paint();
+      // Пересобираем интервал под новый темп: в режиме ускорения он меняется.
+      if (accel && mode === 'rsvp' && running) {
+        clearInterval(stepper);
+        stepMs = currentStepMs();
+        stepper = setInterval(step, stepMs);
+        timers.push(stepper);
+      }
     }
 
     function startClock() {
@@ -603,6 +636,8 @@
         timerEl.textContent = fmtTime(elapsed);
       }, 200);
       timers.push(ticker);
+      stepMs = currentStepMs();
+      clearInterval(stepper);
       stepper = setInterval(step, stepMs);
       timers.push(stepper);
     }
@@ -611,6 +646,20 @@
       ticker = stepper = null;
     }
 
+    if (accelBtn) accelBtn.addEventListener('click', () => {
+      accel = !accel;
+      accelBtn.textContent = accel ? 'Ускорение: вкл' : 'Ускорение';
+      accelBtn.classList.toggle('btn-primary', accel);
+      accelBtn.classList.toggle('btn-ghost', !accel);
+      updateHint();
+      if (running) {
+        clearInterval(stepper);
+        stepMs = currentStepMs();
+        stepper = setInterval(step, stepMs);
+        timers.push(stepper);
+      }
+    });
+
     function start() {
       if (done || running) return;
       running = true;
@@ -618,6 +667,9 @@
       startBtn.disabled = true;
       pauseBtn.disabled = false;
       pauseBtn.textContent = 'Пауза';
+      // Первое слово показываем сразу: иначе текст начинается со второго,
+      // и начало фразы теряется.
+      paint();
       startClock();
     }
 
@@ -695,6 +747,7 @@
     body.innerHTML =
       '<div class="reader-controls">' +
         '<button class="btn btn-primary" data-start>Старт · ' + limit + ' с</button>' +
+        '<button class="btn btn-ghost" data-finish disabled>Готово</button>' +
         '<button class="btn btn-ghost" data-restart>Заново</button>' +
         '<div class="timer" data-timer>' + fmtTime(limit) + '</div>' +
         '<span class="muted">Успейте прочитать текст до нуля. Время тает — читайте быстрее.</span>' +
@@ -706,6 +759,7 @@
     const textEl = body.querySelector('[data-text]');
     const timerEl = body.querySelector('[data-timer]');
     const startBtn = body.querySelector('[data-start]');
+    const finBtn = body.querySelector('[data-finish]');
     const restartBtn = body.querySelector('[data-restart]');
     let t0 = 0, tick = null, finished = false, lastBeep = 99;
 
@@ -716,11 +770,16 @@
       timedread(body, ex, ctx);
     });
 
+    // Остановиться можно самому, как только дочитали: иначе кнопка «Старт»
+    // гасла и оставалось только ждать нуля.
+    finBtn.addEventListener('click', () => { if (!finished) finish(false); });
+
     startBtn.addEventListener('click', () => {
       t0 = performance.now();
       finished = false;
       A.wake.request();
       startBtn.disabled = true;
+      finBtn.disabled = false;
       frame.scrollTop = 0;
       timerEl.classList.remove('danger');
       tick = every(() => {
@@ -747,6 +806,7 @@
       timerEl.textContent = fmtTime(Math.max(0, limit - sec));
       textEl.classList.add('hidden');
       startBtn.disabled = true;
+      finBtn.disabled = true;
       const qhost = body.querySelector('[data-q]');
 
       if (timeout) {
@@ -761,6 +821,20 @@
       }
 
       const wpm = Math.round(words / (sec / 60));
+      // Защита от накрутки: нажать «Готово» через секунду и получить 9000 слов/мин
+      // нельзя — результат ниже предела считается нечестным и не засчитывается.
+      const honest = sec >= Math.min(limit * 0.35, 12);
+      if (!honest) {
+        resultBox(body, {
+          tone: 'lose',
+          title: 'Слишком быстро для честного замера',
+          nums: [{ v: Math.round(sec) + ' с', l: 'время' }, { v: words, l: 'слов в тексте' }],
+          msg: 'Прочитайте текст полностью и только потом нажимайте «Готово». ' +
+               'Результат не записан, попробуйте снова.'
+        });
+        ctx.complete({ wpm: wpm, comp: null, pass: false, tooFast: true, seconds: Math.round(sec) }, ex, {});
+        return;
+      }
       resultBox(body, {
         tone: 'win',
         title: 'Успели',
@@ -793,6 +867,7 @@
     body.innerHTML =
       '<div class="reader-controls">' +
         '<button class="btn btn-primary" data-start>Старт · ' + limit + ' с</button>' +
+        '<button class="btn btn-ghost" data-finish disabled>Готово</button>' +
         '<button class="btn btn-ghost" data-restart>Заново</button>' +
         '<div class="timer" data-timer>' + fmtTime(limit) + '</div>' +
         '<span class="muted">Маска не даёт вернуться назад. Читайте только вперёд.</span>' +
@@ -803,6 +878,7 @@
     const frame = body.querySelector('[data-frame]');
     const timerEl = body.querySelector('[data-timer]');
     const startBtn = body.querySelector('[data-start]');
+    const finBtn = body.querySelector('[data-finish]');
     const restartBtn = body.querySelector('[data-restart]');
     let raf = null, t0 = 0, done = false, lastBeep = 99;
 
@@ -813,21 +889,30 @@
       mask(body, ex, ctx);
     });
 
+    // Дочитали раньше таймера — останавливаем сами, а не ждём нуля.
+    finBtn.addEventListener('click', () => { if (!done) finish(); });
+
     function finish() {
       if (done) return;
       done = true;
       if (raf) cancelAnimationFrame(raf);
       A.wake.release();
       startBtn.disabled = true;
+      finBtn.disabled = true;
       timerEl.classList.remove('danger');
-      const wpm = Math.round(words / (limit / 60));
+      const sec = t0 ? Math.min(limit, (performance.now() - t0) / 1000) : limit;
+      const wpm = Math.round(words / (Math.max(1, sec) / 60));
+      // Та же защита, что в «Успей прочитать»: мгновенное «Готово» — не результат.
+      const honest = sec >= Math.min(limit * 0.35, 12);
       resultBox(body.querySelector('[data-res]'), {
-        tone: 'win',
-        title: 'Прочитано без возвратов',
-        nums: [{ v: wpm, l: 'слов/мин' }, { v: limit + ' с', l: 'время' }],
-        msg: 'Маска не позволяла вернуться — значит, текст прочитан один раз. Это и есть навык.'
+        tone: honest ? 'win' : 'lose',
+        title: honest ? 'Прочитано без возвратов' : 'Слишком быстро для честного замера',
+        nums: [{ v: wpm, l: 'слов/мин' }, { v: Math.round(sec) + ' с', l: 'время' }],
+        msg: honest
+          ? 'Маска не позволяла вернуться — значит, текст прочитан один раз. Это и есть навык.'
+          : 'Дочитайте текст полностью, потом нажимайте «Готово». Результат не записан.'
       });
-      ctx.complete({ wpm: wpm, comp: null, pass: true, seconds: limit }, ex, {});
+      ctx.complete({ wpm: wpm, comp: null, pass: honest, tooFast: !honest, seconds: Math.round(sec) }, ex, {});
     }
 
     startBtn.addEventListener('click', () => {
@@ -835,6 +920,7 @@
       done = false;
       A.wake.request();
       startBtn.disabled = true;
+      finBtn.disabled = false;
       frame.scrollTop = 0;
       timerEl.classList.remove('danger');
       const loop = () => {

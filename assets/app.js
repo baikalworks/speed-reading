@@ -889,10 +889,10 @@
       { id: 'rsvp', title: 'RSVP', icon: 'measure',
         desc: 'Слова в центре экрана. Узнавайте без проговаривания, потом проверьте понимание.',
         levels: [
-          { name: '250', type: 'rsvp', xp: 15, base: 250, params: { textKey: 'attention', questions: qA } },
-          { name: '300', type: 'rsvp', xp: 20, base: 300, params: { textKey: 'attention', questions: qA } },
-          { name: '350', type: 'rsvp', xp: 25, base: 350, params: { textKey: 'attention', questions: qA } },
-          { name: '400', type: 'rsvp', xp: 30, base: 400, params: { textKey: 'attention', questions: qA } }
+          { name: '300', type: 'rsvp', xp: 15, base: 300, params: { textKey: 'attention', questions: qA } },
+          { name: '400', type: 'rsvp', xp: 20, base: 400, params: { textKey: 'attention', questions: qA } },
+          { name: '500', type: 'rsvp', xp: 25, base: 500, params: { textKey: 'attention', questions: qA } },
+          { name: '600', type: 'rsvp', xp: 30, base: 600, params: { textKey: 'attention', questions: qA } }
         ] },
       { id: 'blocks', title: 'Блоки по 4 слова', icon: 'reader', pool: 'adult',
         desc: 'Подсвечиваются четыре слова сразу и сменяются — тот же ритм, что в счёте 1-2-3-4.',
@@ -1150,10 +1150,10 @@
       { id: 'k_rsvp', title: 'Быстрые слова', emoji: '💬', icon: 'measure', pool: 'kids',
         desc: 'Слова мелькают в центре. Узнавай их без запинки.',
         levels: [
-          { name: '150', type: 'rsvp', xp: 5, base: 150 },
           { name: '180', type: 'rsvp', xp: 5, base: 180 },
-          { name: '210', type: 'rsvp', xp: 10, base: 210 },
-          { name: '240', type: 'rsvp', xp: 10, base: 240 }
+          { name: '240', type: 'rsvp', xp: 5, base: 240 },
+          { name: '300', type: 'rsvp', xp: 10, base: 300 },
+          { name: '360', type: 'rsvp', xp: 10, base: 360 }
         ] }
     ];
   }
