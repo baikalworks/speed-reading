@@ -821,6 +821,35 @@ body[data-theme="graphite"] .kids-stars{background:rgba(255,255,255,.08)}
 .kid-lvl.locked{opacity:.4;cursor:not-allowed}
 .kid-card .emoji{font-size:26px;line-height:1}
 
+/* ---------- квест детского режима ---------- */
+.quest-bar{height:10px;border-radius:99px;background:rgba(255,255,255,.65);overflow:hidden;margin-top:14px}
+.quest-bar i{display:block;height:100%;border-radius:99px;
+  background:linear-gradient(90deg,#f59e0b,#ef6c2c);transition:width .5s ease}
+body[data-theme="graphite"] .quest-bar{background:rgba(255,255,255,.12)}
+.quest-block{margin-top:28px}
+.quest-story{max-height:none}
+.quest-part{display:flex;gap:12px;align-items:flex-start;font-size:15px;line-height:1.65;
+  margin:0 0 12px;padding:10px 12px;border-radius:12px;background:var(--soft)}
+.quest-part .qnum{flex:0 0 26px;height:26px;border-radius:8px;background:var(--accent-soft);
+  color:var(--accent-2);font-weight:800;font-size:12.5px;display:flex;align-items:center;
+  justify-content:center;margin-top:1px}
+.quest-locked{color:var(--muted);font-size:13.5px;margin:6px 0 0;text-align:center;padding:10px;
+  border:1px dashed var(--line);border-radius:12px}
+.quest-final{margin-top:16px;padding:16px 18px;border-radius:14px;
+  background:linear-gradient(135deg,#fff5d6,#ffe9c9);border:1px solid #f3d9a4;font-size:15px;line-height:1.6}
+.quest-final b{display:block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;
+  color:#a86500;margin-bottom:6px}
+body[data-theme="graphite"] .quest-final{background:#2a2214;border-color:#4a3c22}
+.sticker-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px}
+.sticker{display:flex;flex-direction:column;align-items:center;gap:4px;padding:16px 10px;
+  border-radius:16px;border:1px solid var(--line);background:var(--panel);text-align:center;opacity:.55}
+.sticker.on{opacity:1;border-color:#f3d9a4;background:linear-gradient(135deg,#fffaf0,#fff2d9);
+  box-shadow:0 8px 20px -14px rgba(200,140,0,.6)}
+body[data-theme="graphite"] .sticker.on{background:#241d10;border-color:#4a3c22}
+.sticker .se{font-size:32px;line-height:1}
+.sticker b{font-size:13.5px}
+.sticker .sh{font-size:11.5px;color:var(--muted);line-height:1.35}
+
 /* Тренажёр всегда на всю ширину, а не колонкой в сетке карточек. */
 #train-host,#kids-host{display:block;width:100%;grid-column:1/-1}
 #train-host .ex,#kids-host .ex{margin-bottom:0}

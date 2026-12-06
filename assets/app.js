@@ -1192,7 +1192,7 @@
           { name: '5×5', type: 'schulte', xp: 10, base: 65, params: { size: 5 } },
           { name: '6×6', type: 'schulte', xp: 10, base: 85, params: { size: 6 } }
         ] },
-      { id: 'k_wedge', title: 'Строчки', emoji: '📏', icon: 'wedge', pool: 'kids',
+      { id: 'k_wedge', title: 'Строчки', emoji: '👀', icon: 'wedge', pool: 'kids',
         desc: 'Читай строчки вслух, глазки держи в центре.',
         levels: [
           { name: '4', type: 'wedge', xp: 5, base: 40, params: { rows: 4 } },
@@ -1215,37 +1215,116 @@
           { name: '240', type: 'rsvp', xp: 5, base: 240 },
           { name: '300', type: 'rsvp', xp: 10, base: 300 },
           { name: '360', type: 'rsvp', xp: 10, base: 360 }
+        ] },
+      { id: 'k_odd', title: 'Найди лишнее', emoji: '🔍', icon: 'odd', pool: 'kids',
+        desc: 'Одно предложение не из этой истории. Найди его!',
+        levels: [
+          { name: '1', type: 'odd', xp: 5, base: 30, params: { randomText: true } },
+          { name: '2', type: 'odd', xp: 5, base: 30, params: { randomText: true } },
+          { name: '3', type: 'odd', xp: 10, base: 30, params: { randomText: true } },
+          { name: '4', type: 'odd', xp: 10, base: 30, params: { randomText: true } }
+        ] },
+      { id: 'k_order', title: 'Собери историю', emoji: '🧩', icon: 'order', pool: 'kids',
+        desc: 'Части рассказа перемешались. Расставь их по порядку.',
+        levels: [
+          { name: '1', type: 'order', xp: 5, base: 30, params: { randomText: true } },
+          { name: '2', type: 'order', xp: 5, base: 30, params: { randomText: true } },
+          { name: '3', type: 'order', xp: 10, base: 30, params: { randomText: true } },
+          { name: '4', type: 'order', xp: 10, base: 30, params: { randomText: true } }
         ] }
     ];
+  }
+
+  /* Сколько уровней всего и сколько пройдено — по всем играм. */
+  function kidsProgress() {
+    const st = A.state;
+    if (!st.train) st.train = {};
+    const games = kidsGames();
+    let done = 0, total = 0;
+    games.forEach(g => {
+      total += g.levels.length;
+      // Уровень пройден, если открыт следующий или отмечен в trainDone.
+      const unlocked = st.train[g.id] || 1;
+      g.levels.forEach((lv, li) => {
+        const passed = (li + 1 < unlocked) || (st.trainDone && st.trainDone[g.id + ':' + (li + 1)]);
+        if (passed) done++;
+      });
+    });
+    return { done, total, games };
   }
 
   function renderKids() {
     const st = A.state;
     if (!st.train) st.train = {};
-    const games = kidsGames();
-    const stars = games.reduce((s, g) => s + Math.max(0, (st.train[g.id] || 1) - 1), 0);
+    const Q = window.KIDS_QUEST || { parts: [], stickers: [], title: 'Квест' };
+    const { done, total, games } = kidsProgress();
     const name = st.name ? ', ' + esc(st.name) : '';
+
+    // Открытая часть истории: сколько фрагментов уже видно.
+    const shownParts = Math.min(Q.parts.length, done);
+    const storyHTML = Q.parts.slice(0, shownParts).map((p, i) =>
+      '<p class="quest-part"><span class="qnum">' + (i + 1) + '</span>' + esc(p) + '</p>').join('');
+    const lockedCount = Q.parts.length - shownParts;
+
+    // Стикеры: выдан, если все 4 уровня игры пройдены.
+    const stickersHTML = (Q.stickers || []).map(s => {
+      const g = games.find(x => x.id === 'k_' + s.id) || games.find(x => x.id.indexOf(s.id) >= 0);
+      const passedLevels = g ? g.levels.filter((lv, li) => {
+        const unlocked = st.train[g.id] || 1;
+        return (li + 1 < unlocked) || (st.trainDone && st.trainDone[g.id + ':' + (li + 1)]);
+      }).length : 0;
+      const got = g && passedLevels >= g.levels.length;
+      return '<div class="sticker' + (got ? ' on' : '') + '">' +
+        '<span class="se">' + (got ? s.emoji : '🔒') + '</span>' +
+        '<b>' + esc(got ? s.title : '???') + '</b>' +
+        '<span class="sh">' + esc(got ? s.hint : 'пройди все 4 уровня') + '</span></div>';
+    }).join('');
+
+    const pctDone = Math.round(done / total * 100);
 
     view.innerHTML =
       '<div class="view">' +
       '<div class="kids-hero">' +
-        '<h1>Привет' + name + '! Будем играть в чтение</h1>' +
-        '<p>Четыре игры, в каждой четыре уровня. Прошёл уровень — открылся следующий.</p>' +
-        '<div class="kids-stars">⭐ <span>' + stars + '</span> звёзд собрано</div>' +
+        '<h1>Привет' + name + '! Тайна старого фонаря</h1>' +
+        '<p>' + esc(Q.intro || '') + '</p>' +
+        '<div class="quest-bar"><i style="width:' + pctDone + '%"></i></div>' +
+        '<div class="kids-stars">🔦 <span>' + done + '</span> из ' + total + ' подсказок найдено</div>' +
       '</div>' +
+
       '<div class="kids-grid">' +
         games.map((g, i) => {
           const unlocked = st.train[g.id] || 1;
           return '<div class="kid-card">' +
             '<div class="top"><span class="emoji">' + g.emoji + '</span><h3>' + esc(g.title) + '</h3></div>' +
             '<p>' + esc(g.desc) + '</p>' +
-            '<div class="kid-levels">' + g.levels.map((lv, li) =>
-              '<button class="kid-lvl' + (li + 1 < unlocked ? ' passed' : '') + (li + 1 > unlocked ? ' locked' : '') +
-              '" data-game="' + i + '" data-lvl="' + (li + 1) + '"' + (li + 1 > unlocked ? ' disabled' : '') + '>' +
-              (li + 1 < unlocked ? '✓' : esc(lv.name)) + '</button>').join('') +
+            '<div class="kid-levels">' + g.levels.map((lv, li) => {
+              const passed = (li + 1 < unlocked) || (st.trainDone && st.trainDone[g.id + ':' + (li + 1)]);
+              return '<button class="kid-lvl' + (passed ? ' passed' : '') + (li + 1 > unlocked ? ' locked' : '') +
+                '" data-game="' + i + '" data-lvl="' + (li + 1) + '"' + (li + 1 > unlocked ? ' disabled' : '') + '>' +
+                (passed ? '✓' : esc(lv.name)) + '</button>';
+            }).join('') +
             '</div></div>';
         }).join('') +
       '</div>' +
+
+      '<div class="quest-block">' +
+        '<div class="section-head"><h2>История</h2>' +
+        '<span class="hint">каждый пройденный уровень открывает кусочек</span></div>' +
+        '<div class="panel panel-pad quest-story">' +
+          (storyHTML || '<p class="empty">Пока пусто. Пройди первый уровень — и появится первая подсказка.</p>') +
+          (lockedCount ? '<p class="quest-locked">🔒 Ещё ' + lockedCount +
+            ' ' + plural(lockedCount, 'подсказка', 'подсказки', 'подсказок') + ' спрятано</p>' : '') +
+          (shownParts >= Q.parts.length && Q.final
+            ? '<div class="quest-final"><b>Разгадка</b>' + esc(Q.final) + '</div>' : '') +
+        '</div>' +
+      '</div>' +
+
+      '<div class="quest-block">' +
+        '<div class="section-head"><h2>Стикеры</h2>' +
+        '<span class="hint">за каждую игру, где пройдены все 4 уровня</span></div>' +
+        '<div class="sticker-grid">' + stickersHTML + '</div>' +
+      '</div>' +
+
       '<div id="kids-host" style="margin-top:20px"></div>' +
       '</div>';
 
@@ -1256,6 +1335,14 @@
         startTrainer(g, +btn.dataset.lvl, card, +btn.dataset.game, 500);
       });
     });
+  }
+
+  function plural(n, one, few, many) {
+    const m = Math.abs(n) % 100, k = m % 10;
+    if (m > 10 && m < 20) return many;
+    if (k === 1) return one;
+    if (k >= 2 && k <= 4) return few;
+    return many;
   }
 
   /* -------------------------------- аудио ------------------------------ */
