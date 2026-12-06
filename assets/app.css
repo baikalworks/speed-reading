@@ -222,8 +222,15 @@ main{max-width:1180px;margin:0 auto;padding:30px 28px 90px}
 .reader-frame::-webkit-scrollbar{width:8px}
 .reader-frame::-webkit-scrollbar-thumb{background:#d9dfec;border-radius:8px}
 .pace-word{padding:1px 2px;border-radius:4px;transition:background .12s,color .12s}
+/* Блок из 4 слов не должен разрываться на переносе строки:
+   иначе подсветка показывает 3 слова справа и 1 слева. */
+.pace-chunk{display:inline-block;white-space:nowrap;padding:1px 3px;border-radius:6px;
+  transition:background .12s,color .12s,box-shadow .12s}
+.pace-chunk.on{background:#dbe5ff;color:#10235e;box-shadow:0 0 0 2px #dbe5ff}
+.pace-chunk.on .pace-word.on{background:transparent;box-shadow:none}
 .pace-word.on{background:#dbe5ff;color:#10235e;box-shadow:0 0 0 3px #dbe5ff}
 .reader-frame.dim .pace-word{color:#aeb6c6}
+[data-theme="graphite"] .pace-chunk.on{background:#25345a;color:#eaf0ff;box-shadow:0 0 0 2px #25345a}
 .chunk-mark{color:#c3cbdb;font-weight:400;padding:0 1px}
 .rsvp-stage{
   height:220px;display:grid;place-items:center;border-radius:14px;
@@ -842,6 +849,18 @@ body[data-theme="graphite"] .kids-stars{background:rgba(255,255,255,.08)}
 }
 
 /* чтение с маской */
+/* Окно чтения: видна одна строка, остальные закрыты маской.
+   Раньше был градиент по всему тексту — читалось как «серая полоска посередине». */
+.mask-window{position:relative;height:220px;overflow:hidden;border:1px solid var(--line);
+  border-radius:12px;background:var(--panel)}
+.mask-track{position:absolute;left:0;right:0;top:50%;transform:translateY(0);
+  will-change:transform;padding:0 22px}
+.mask-line{font-size:20px;line-height:1.6;padding:6px 0;color:var(--ink);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mask-guide{position:absolute;left:0;right:0;top:50%;height:44px;transform:translateY(-50%);
+  pointer-events:none;border-top:2px solid var(--accent);border-bottom:2px solid var(--accent);
+  background:color-mix(in srgb, var(--accent) 6%, transparent);border-radius:6px}
+@media (max-width:520px){.mask-window{height:180px}.mask-line{font-size:17px}}
 .mask-frame{position:relative;height:300px;overflow:hidden;border:1px solid var(--line);border-radius:12px;
   background:var(--panel);padding:0 18px}
 .mask-frame:before,.mask-frame:after{content:"";position:absolute;left:0;right:0;height:52px;pointer-events:none;z-index:2}

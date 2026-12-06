@@ -307,6 +307,7 @@
         '<div class="reader-controls">' +
           '<button class="btn btn-primary" data-start>Старт</button>' +
           '<button class="btn btn-ghost" data-pause disabled>Пауза</button>' +
+          '<button class="btn btn-ghost" data-finish disabled>Готово</button>' +
           (mode === 'rsvp' ? '<button class="btn btn-ghost" data-accel title="Темп растёт от начала текста к концу">Ускорение</button>' : '') +
           '<button class="btn btn-ghost btn-sm" data-restart>Заново</button>' +
           '<div class="timer" data-timer>00:00</div>' +
@@ -557,6 +558,7 @@
     const timerEl = body.querySelector('[data-timer]');
     const startBtn = body.querySelector('[data-start]');
     const pauseBtn = body.querySelector('[data-pause]');
+    const finBtn = body.querySelector('[data-finish]');
     const progEl = body.querySelector('[data-progress]');
     const qhost = body.querySelector('[data-q]');
 
@@ -594,20 +596,35 @@
     let stepper = null, ticker = null, spans = [];
 
     if (mode === 'pacer') {
+      // Собираем слова в группы по chunk и оборачиваем каждую в неделимый блок:
+      // иначе четвёрка слов рвётся на переносе строки — три слова справа,
+      // одно слева, и подсветка выглядит сломанной.
       let idx = 0;
-      textEl.innerHTML = String(txt.text).split(/\n+/).filter(Boolean).map(par => {
+      const groups = [];
+      String(txt.text).split(/\n+/).filter(Boolean).forEach(par => {
         const ws = par.trim().split(/\s+/);
-        return '<p>' + ws.map(w => '<span class="pace-word" data-i="' + (idx++) + '">' + esc(w) + '</span>').join(' ') + '</p>';
-      }).join('');
-      spans = Array.from(textEl.querySelectorAll('.pace-word'));
+        for (let i = 0; i < ws.length; i += chunk) groups.push(ws.slice(i, i + chunk));
+      });
+      textEl.innerHTML = groups.map((g, gi) =>
+        '<span class="pace-chunk" data-g="' + gi + '">' +
+          g.map(w => '<span class="pace-word" data-i="' + (idx++) + '">' + esc(w) + '</span>').join(' ') +
+        '</span>').join(' ');
+      spans = Array.from(textEl.querySelectorAll('.pace-chunk'));
     }
 
     function paint() {
       if (mode === 'pacer' && frame) {
-        spans.forEach(sp => sp.classList.remove('on'));
-        const end = Math.min(total, ptr + chunk);
-        for (let i = ptr; i < end; i++) if (spans[i]) spans[i].classList.add('on');
-        if (spans[ptr]) frame.scrollTop = Math.max(0, spans[ptr].offsetTop - frame.clientHeight / 2 + 10);
+        // Подсвечиваем целую группу целиком — она не разрывается по строкам.
+        const cur = Math.floor(ptr / chunk);
+        spans.forEach((sp, gi) => sp.classList.toggle('on', gi === cur));
+        const first = spans[cur];
+        if (first) {
+          const box = first.getBoundingClientRect();
+          const fr = frame.getBoundingClientRect();
+          if (box.top < fr.top + 20 || box.bottom > fr.bottom - 20) {
+            frame.scrollTop += box.top - fr.top - frame.clientHeight / 2 + box.height / 2;
+          }
+        }
       } else if (stage) {
         stage.innerHTML = '<div>' + esc(flat[ptr] || '') + '</div><small>' +
           Math.round(ptr / total * 100) + '%</small>';
@@ -666,6 +683,7 @@
       A.wake.request();
       startBtn.disabled = true;
       pauseBtn.disabled = false;
+      if (finBtn) finBtn.disabled = false;
       pauseBtn.textContent = 'Пауза';
       // Первое слово показываем сразу: иначе текст начинается со второго,
       // и начало фразы теряется.
@@ -682,7 +700,11 @@
       pauseBtn.dataset.resume = '1';
     }
 
-    function finish() {
+    // «Готово» — остановиться, когда дочитали: раньше выйти из RSVP/блоков
+    // можно было только дождавшись конца текста.
+    if (finBtn) finBtn.addEventListener('click', () => { if (!done) finish(true); });
+
+    function finish(early) {
       if (done) return;
       done = true;
       running = false;
@@ -690,6 +712,7 @@
       A.wake.release();
       startBtn.disabled = true;
       pauseBtn.disabled = true;
+      if (finBtn) finBtn.disabled = true;
       if (mode === 'pacer') {
         spans.forEach(sp => sp.classList.remove('on'));
         if (frame) frame.scrollTop = 0;
@@ -697,7 +720,10 @@
         stage.innerHTML = '<small>Готово. Ответьте на вопросы.</small>';
       }
       timerEl.textContent = fmtTime(elapsed);
-      const realWpm = Math.round(total / Math.max(0.05, elapsed / 60));
+      // При досрочной остановке считаем только реально показанные слова,
+      // иначе темп получается завышенным.
+      const shownWords = early ? Math.min(total, ptr + chunk) : total;
+      const realWpm = Math.round(shownWords / Math.max(0.05, elapsed / 60));
       askQuestions(qhost, p.questions, (res) => {
         const comp = p.questions.length ? pct(res.score, res.total) : 100;
         const eff = Math.round(realWpm * comp / 100);
@@ -858,24 +884,34 @@
   }
 
   /* --------------------------- маска (антирегрессия) ------------------ */
+  /* Показываем одну строку-окно: текст плавно едет вверх, прочитанное уходит
+     под маску. Раньше был затемняющий градиент по всему тексту — читалось
+     как «полоска посередине», а не как движение строки. */
   function mask(body, ex, ctx) {
     const p = ex.params;
     const txt = p.text ? { text: p.text } : (p.randomText ? pickRandomText() : A.COURSE.texts[p.textKey]);
     const limit = p.seconds || 60;
     const words = wc(txt.text);
+    const lines = linesOf(txt.text);
 
     body.innerHTML =
       '<div class="reader-controls">' +
         '<button class="btn btn-primary" data-start>Старт · ' + limit + ' с</button>' +
-        '<button class="btn btn-ghost" data-finish disabled>Готово</button>' +
+        '<button class="btn btn-ghost" data-finish disabled>Стоп</button>' +
         '<button class="btn btn-ghost" data-restart>Заново</button>' +
         '<div class="timer" data-timer>' + fmtTime(limit) + '</div>' +
-        '<span class="muted">Маска не даёт вернуться назад. Читайте только вперёд.</span>' +
+        '<span class="muted">Строка едет вверх. Вернуться к прочитанному нельзя.</span>' +
       '</div>' +
-      '<div class="mask-frame" data-frame><div class="reader-text" data-text>' + textParas(txt.text) + '</div></div>' +
+      '<div class="mask-window" data-frame>' +
+        '<div class="mask-track" data-track>' +
+          lines.map(l => '<div class="mask-line">' + esc(l) + '</div>').join('') +
+        '</div>' +
+        '<div class="mask-guide"></div>' +
+      '</div>' +
       '<div data-res></div>';
 
     const frame = body.querySelector('[data-frame]');
+    const track = body.querySelector('[data-track]');
     const timerEl = body.querySelector('[data-timer]');
     const startBtn = body.querySelector('[data-start]');
     const finBtn = body.querySelector('[data-finish]');
@@ -910,7 +946,7 @@
         nums: [{ v: wpm, l: 'слов/мин' }, { v: Math.round(sec) + ' с', l: 'время' }],
         msg: honest
           ? 'Маска не позволяла вернуться — значит, текст прочитан один раз. Это и есть навык.'
-          : 'Дочитайте текст полностью, потом нажимайте «Готово». Результат не записан.'
+          : 'Дочитайте текст полностью, потом нажимайте «Стоп». Результат не записан.'
       });
       ctx.complete({ wpm: wpm, comp: null, pass: honest, tooFast: !honest, seconds: Math.round(sec) }, ex, {});
     }
@@ -922,7 +958,10 @@
       startBtn.disabled = true;
       finBtn.disabled = false;
       frame.scrollTop = 0;
+      track.style.transform = 'translateY(0)';
       timerEl.classList.remove('danger');
+      const lineH = track.firstElementChild ? track.firstElementChild.getBoundingClientRect().height : 34;
+      const totalScroll = Math.max(0, track.scrollHeight - frame.clientHeight * 0.6);
       const loop = () => {
         if (done) return;
         const elapsed = (performance.now() - t0) / 1000;
@@ -934,13 +973,30 @@
           lastBeep = secLeft;
           if (secLeft > 0) beep(secLeft === 1 ? 1200 : 880, 0.09, 0.05);
         }
-        const max = Math.max(1, frame.scrollHeight - frame.clientHeight);
-        frame.scrollTop = Math.min(max, elapsed / limit * max);
-        if (left <= 0 || frame.scrollTop >= max - 1) { finish(); return; }
+        // Строка едет вверх ровно за отведённое время: к нулю последняя строка
+        // оказывается на месте читаемой.
+        const k = Math.min(1, elapsed / limit);
+        track.style.transform = 'translateY(' + (-totalScroll * k).toFixed(1) + 'px)';
+        if (left <= 0) { finish(); return; }
         raf = requestAnimationFrame(loop);
       };
       raf = requestAnimationFrame(loop);
     });
+  }
+
+  /* Разбивает текст на строки примерно по 42 символа — для оконного чтения. */
+  function linesOf(text) {
+    const out = [];
+    String(text).split(/\n+/).filter(Boolean).forEach(par => {
+      const ws = par.trim().split(/\s+/);
+      let line = '';
+      ws.forEach(w => {
+        if ((line + ' ' + w).trim().length > 42 && line) { out.push(line.trim()); line = w; }
+        else line = (line + ' ' + w).trim();
+      });
+      if (line) out.push(line.trim());
+    });
+    return out;
   }
 
   /* ------------------------- лишнее предложение ----------------------- */
@@ -960,6 +1016,7 @@
     body.innerHTML =
       '<div class="reader-controls">' +
         '<div class="timer" data-timer>00:00</div>' +
+        '<button class="btn btn-ghost btn-sm" data-giveup>Сдаться</button>' +
         '<span class="muted">Найдите предложение, которое не относится к тексту.</span>' +
       '</div>' +
       '<div class="panel panel-pad odd-list" data-list>' +
@@ -971,6 +1028,25 @@
     let done = false, wrong = 0;
     const tick = every(() => { const el = body.querySelector('[data-timer]'); if (el) el.textContent = fmtTime((performance.now() - t0) / 1000); }, 200);
     timers.push(tick);
+
+    // Выход без ответа: иначе таймер идёт бесконечно и упражнение нельзя закончить.
+    const giveUp = body.querySelector('[data-giveup]');
+    if (giveUp) giveUp.addEventListener('click', () => {
+      if (done) return;
+      done = true;
+      clearInterval(tick);
+      const sec = (performance.now() - t0) / 1000;
+      const correct = body.querySelector('.odd-sent[data-i="' + pos + '"]');
+      if (correct) correct.classList.add('ok');
+      resultBox(body.querySelector('[data-res]'), {
+        tone: 'lose',
+        title: 'Не нашли лишнее',
+        nums: [{ v: sec.toFixed(1) + ' с', l: 'время' }, { v: wrong, l: 'промахов' }],
+        msg: 'Лишнее предложение подсвечено зелёным. В следующий раз читайте по смыслу: ' +
+          'чужое предложение обычно не связано с предыдущим.'
+      });
+      ctx.complete({ seconds: +sec.toFixed(1), errors: wrong, pass: false, gaveUp: true }, ex, {});
+    });
 
     body.querySelectorAll('.odd-sent').forEach(el => el.addEventListener('click', () => {
       if (done) return;
@@ -1118,6 +1194,7 @@
           '<div class="big" data-time>' + (limit ? fmtTime(limit) : '00:00') + '</div>' +
           '<div class="lbl" style="margin-top:14px">Лучший</div><div class="big" data-best>—</div>' +
           '<div class="schulte-next">Ищите: <b data-next>1</b></div>' +
+          '<button class="btn btn-ghost btn-sm" data-stop disabled style="margin-top:12px">Стоп</button>' +
           '<p class="muted" style="font-size:12.5px;margin-top:14px">Держите взгляд в центре. Голову не поворачивайте.</p>' +
         '</div>' +
       '</div>' +
@@ -1128,6 +1205,7 @@
     const timeEl = body.querySelector('[data-time]');
     const bestEl = body.querySelector('[data-best]');
     const nextEl = body.querySelector('[data-next]');
+    const stopBtn = body.querySelector('[data-stop]');
     const msg = body.querySelector('[data-msg]');
 
     let round = 1, next = 1, t0 = 0, tick = null, times = [], errors = 0, started = false;
@@ -1147,6 +1225,7 @@
       build();
       nextEl.textContent = '1';
       roundEl.textContent = round + ' / ' + rounds;
+      if (stopBtn) stopBtn.disabled = false;
       t0 = performance.now();
       clearInterval(tick);
       timeEl.classList.remove('danger');
@@ -1162,6 +1241,22 @@
       }, 200);
       timers.push(tick);
     }
+
+    // Остановка раунда: время замирает, найденные числа остаются отмеченными.
+    if (stopBtn) stopBtn.addEventListener('click', () => {
+      if (!started) return;
+      clearInterval(tick);
+      A.wake.release();
+      started = false;
+      stopBtn.disabled = true;
+      timeEl.classList.remove('danger');
+      msg.innerHTML = '<div class="callout"><b>Остановлено</b>Найдено ' + Math.min(total, next - 1) +
+        ' из ' + total + ' чисел за ' + fmtTime((performance.now() - t0) / 1000) + '. ' +
+        'Нажмите «Заново», чтобы начать раунд снова.</div>' +
+        '<div style="margin-top:12px"><button class="btn btn-primary btn-sm" data-again>Заново</button></div>';
+      const again = msg.querySelector('[data-again]');
+      if (again) again.addEventListener('click', () => { msg.innerHTML = ''; startRound(); });
+    });
 
     grid.addEventListener('click', (e) => {
       const b = e.target.closest('button');
@@ -1365,6 +1460,7 @@
     body.innerHTML =
       '<div class="reader-controls">' +
         '<button class="btn btn-primary" data-start>Старт · ' + limit + ' с</button>' +
+        '<button class="btn btn-ghost" data-stop disabled>Стоп</button>' +
         '<div class="timer" data-timer>' + fmtTime(limit) + '</div>' +
         '<span class="muted">Найдите ответы в тексте. Читать всё подряд не нужно.</span>' +
       '</div>' +
@@ -1373,17 +1469,36 @@
     const qhost = body.querySelector('[data-q]');
     const timerEl = body.querySelector('[data-timer]');
     const startBtn = body.querySelector('[data-start]');
+    const stopBtn = body.querySelector('[data-stop]');
     let left = limit, iv = null, finished = false;
 
     qhost.innerHTML = '<div class="muted" style="font-size:14px">Вопросы появятся после старта.</div>';
 
+    // Остановка: время больше не тает, можно спокойно ответить на вопросы.
+    stopBtn.addEventListener('click', () => {
+      if (finished || stopBtn.disabled) return;
+      clearInterval(iv);
+      A.wake.release();
+      stopBtn.disabled = true;
+      timerEl.textContent = fmtTime(Math.max(0, left));
+      timerEl.classList.remove('danger');
+      const note = qhost.querySelector('[data-stopped]');
+      if (!note) {
+        qhost.insertAdjacentHTML('afterbegin',
+          '<div class="callout" data-stopped style="margin-bottom:12px"><b>Время остановлено</b>' +
+          'Отвечайте на вопросы спокойно — таймер больше не идёт.</div>');
+      }
+    });
+
     startBtn.addEventListener('click', () => {
       startBtn.disabled = true;
+      stopBtn.disabled = false;
       A.wake.request();
       qhost.innerHTML = '';
       askQuestions(qhost, p.questions, (res) => {
         clearInterval(iv);
         A.wake.release();
+        stopBtn.disabled = true;
         if (finished) return;
         finished = true;
         const comp = pct(res.score, res.total);

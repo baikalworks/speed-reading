@@ -355,6 +355,10 @@
         '<div data-exlist></div>' +
         '<div data-planlist></div>' +
         '<div data-finish style="margin-top:20px"></div>' +
+        // Проверка доступна всегда: не нужно ждать все упражнения, чтобы заглянуть в вопросы.
+        '<div class="row" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px">' +
+          '<button class="btn btn-ghost" data-goto="check">Перейти к проверке →</button>' +
+        '</div>' +
       '</div>' +
       '<div data-pane="check" style="display:none" data-checkpane></div>' +
       '<div style="margin-top:34px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">' +
@@ -490,19 +494,22 @@
       const needEx = mainEx.length - mainEx.filter((e) => {
         const i = L.exercises.indexOf(e); const s = A.state.ex[A.exKey(day, i)]; return s && s.done;
       }).length;
-      if (!needEx && !A.state.quiz[day]) {
-        host.innerHTML = '<div class="callout" style="border-color:var(--accent);background:var(--accent-soft)">' +
-          '<b>Практика готова</b>Осталась проверка — три вопроса по теории дня.</div>' +
-          '<div class="next-cta" style="justify-content:flex-start"><button class="btn btn-primary" data-goto="check">К проверке →</button></div>';
-        const b = host.querySelector('[data-goto]');
-        if (b) b.addEventListener('click', () => showTab('check'));
-        return;
-      }
+      const quizDone = !!A.state.quiz[day];
+      // Всегда показываем, чего именно не хватает, и ведём к нужному шагу.
+      // Раньше при непройденной проверке была только серая строчка, и день
+      // «не закрывался» без объяснения.
       if (!readyNow) {
-        host.innerHTML = '<p class="muted" style="font-size:14px">Чтобы закрыть день, осталось: ' +
-          (needEx ? 'выполнить упражнений — ' + needEx : '') +
-          (needEx && !A.state.quiz[day] ? ' и ' : '') +
-          (!A.state.quiz[day] ? 'пройти проверку' : '') + '.</p>';
+        const parts = [];
+        if (needEx) parts.push('выполнить упражнений — ' + needEx);
+        if (!quizDone) parts.push('пройти проверку дня');
+        host.innerHTML = '<div class="callout" style="border-color:#f0d5ab;background:#fff8ee">' +
+          '<b>День пока не закрыт</b>Осталось: ' + parts.join(' и ') + '. ' +
+          'Кнопка «Закрыть день» появится, когда будет готово и то, и другое.</div>' +
+          '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">' +
+            (needEx ? '<button class="btn btn-ghost" data-goto="train">К упражнениям →</button>' : '') +
+            (!quizDone ? '<button class="btn btn-primary" data-goto="check">К проверке →</button>' : '') +
+          '</div>';
+        $$('[data-goto]', host).forEach(b => b.addEventListener('click', () => showTab(b.dataset.goto)));
         return;
       }
       host.innerHTML = '<button class="btn btn-primary" data-close-day style="width:100%;padding:15px">' +
@@ -614,7 +621,8 @@
       'Отвечайте по памяти — подглядывать в текст бессмысленно: проверяется не память о тексте, а усвоение идеи.</p></div>' +
       (prev ? '<div class="callout"><b>Предыдущий результат: ' + prev.score + ' из ' + prev.total + '</b>' +
         'Можно пройти заново — вопросы те же, XP не начисляется.</div>' : '') +
-      '<div data-quiz></div>';
+      '<div data-quiz></div>' +
+      '<div style="margin-top:16px"><button class="btn btn-ghost" data-goto="train">← Вернуться к практике</button></div>';
     window.Train.askQuestions(host.querySelector('[data-quiz]'), L.quiz.questions, (res) => {
       const before = A.state.quiz[day];
       A.completeQuiz(day, res.score, res.total, L.quiz.xp);
@@ -911,13 +919,35 @@
     return Math.max(8, Math.round(spec.base * boost));
   }
 
+  /* Вопросы к тексту: берём из text_questions.js по ключу текста.
+     Раньше здесь стояло questions: [] — и «понимание» всегда было 100%. */
+  function questionsFor(key) {
+    const all = window.TEXT_QUESTIONS || {};
+    const qs = all[key];
+    if (!qs || !qs.length) return [];
+    // Перемешиваем варианты, чтобы правильный ответ не был всегда первым.
+    return qs.map(q => {
+      const idx = q.options.map((o, i) => ({ o: o, i: i }));
+      for (let i = idx.length - 1; i > 0; i--) {
+        const j = (Math.random() * (i + 1)) | 0;
+        [idx[i], idx[j]] = [idx[j], idx[i]];
+      }
+      return {
+        q: q.q,
+        options: idx.map(x => x.o),
+        answer: idx.findIndex(x => x.i === q.a)
+      };
+    });
+  }
+
   function trainParams(spec, eff, t) {
     if (spec.type === 'schulte') return { size: spec.params.size, rounds: 1, targetSec: eff, countdown: eff };
     if (spec.type === 'wedge') return { rows: spec.params.rows, limit: eff, targetSec: eff };
     const base = t.text ? { text: t.text, title: t.title } : { textKey: t.textKey };
-    if (spec.type === 'timedread') return Object.assign(base, { seconds: eff, questions: [] });
-    if (spec.type === 'reader') return Object.assign(base, { mode: 'pacer', chunk: 4, wpm: eff, questions: [] });
-    return Object.assign(base, { mode: 'rsvp', wpm: eff, questions: [] });
+    const qs = t.text ? [] : questionsFor(t.textKey);
+    if (spec.type === 'timedread') return Object.assign(base, { seconds: eff, questions: qs });
+    if (spec.type === 'reader') return Object.assign(base, { mode: 'pacer', chunk: 4, wpm: eff, questions: qs });
+    return Object.assign(base, { mode: 'rsvp', wpm: eff, questions: qs });
   }
 
   function pickTextKey(kind) {
@@ -950,7 +980,10 @@
 
   function startTrainer(track, level, card, trackIdx, keyBase) {
     const spec = track.levels[level - 1];
-    const eff = trainEff(spec, track);
+    // Автоснижение темпа после трёх неудач подряд (см. complete ниже).
+    const slowKey = track.id + ':' + level;
+    const slow = (A.state.trainSlow && A.state.trainSlow[slowKey]) || 1;
+    const eff = Math.round(trainEff(spec, track) * slow);
     const custom = (A.state.useCustom && (A.state.customText || '').trim().length > 100)
       ? A.state.customText.trim() : '';
     const rk = pickTextKey(track.pool);
@@ -993,6 +1026,11 @@
         if (spec.type === 'schulte') pass = r.valid !== false && r.seconds <= eff;
         else if (spec.type === 'wedge') pass = !!r.pass;
         else if (spec.type === 'timedread') pass = !!r.pass;
+        else if (spec.type === 'rsvp' || spec.type === 'reader') {
+          // Для RSVP и блоков раньше стояло pass = true — уровень засчитывался
+          // всегда, даже при нулевом понимании. Теперь нужен результат по вопросам.
+          pass = (r.comp == null) ? true : r.comp >= 60;
+        }
         else pass = true;
 
         const st = A.state;
@@ -1006,11 +1044,34 @@
             A.toast('Уровень ' + (unlocked + 1) + ' открыт', 'ach', '★');
             A.confetti(90);
           } else {
+            // Последний уровень раньше не получал галочку: unlocked уже равен ему,
+            // и ветка «открыт следующий» не срабатывала. Запоминаем пройденные явно.
+            if (level >= unlocked) st.train[track.id] = Math.max(unlocked, level);
             A.toast('Уровень пройден', '', '✓');
           }
+          // Отдельная отметка «этот уровень пройден» — для галочек в карточке.
+          if (!st.trainDone) st.trainDone = {};
+          const key2 = track.id + ':' + level;
+          st.trainDone[key2] = true;
+          // Прошли — счётчик неудач сбрасываем.
+          if (st.trainFails) delete st.trainFails[key2];
         } else {
           st.trainBoost[track.id] = 1;
-          A.toast('Пока не хватает — попробуйте ещё раз', 'bad', '↺');
+          // Считаем неудачи: после трёх подряд темп снижаем искусственно,
+          // иначе человек застревает и бросает — «не успеваю» вместо тренировки.
+          if (!st.trainFails) st.trainFails = {};
+          const fkey = track.id + ':' + level;
+          st.trainFails[fkey] = (st.trainFails[fkey] || 0) + 1;
+          const fails = st.trainFails[fkey];
+          if (fails >= 3) {
+            if (!st.trainSlow) st.trainSlow = {};
+            st.trainSlow[fkey] = Math.max(0.55, (st.trainSlow[fkey] || 1) * 0.85);
+            st.trainFails[fkey] = 0;
+            A.toast('Темп снижен на 15% — так вы дойдёте до конца', 'ach', '↓');
+            refreshTrackCard(card, track);
+          } else {
+            A.toast('Пока не хватает — попробуйте ещё раз (' + fails + ' из 3)', 'bad', '↺');
+          }
         }
         A.save();
         refreshTrackCard(card, track);
@@ -1306,6 +1367,15 @@
               spans[k].classList.toggle('cur', k === wi);
             }
             lastWi = wi;
+            // Ведём экран за читаемым словом: при озвучке теории текст уезжает
+            // вниз, и без прокрутки слушатель теряет место.
+            const curWord = spans[wi];
+            if (curWord && taState.playing) {
+              const r = curWord.getBoundingClientRect();
+              if (r.top < 140 || r.bottom > window.innerHeight - 160) {
+                window.scrollTo({ top: window.pageYOffset + r.top - window.innerHeight / 2, behavior: 'smooth' });
+              }
+            }
           }
         }
         taRaf = requestAnimationFrame(tickWords);
