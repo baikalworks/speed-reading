@@ -960,8 +960,12 @@
       frame.scrollTop = 0;
       track.style.transform = 'translateY(0)';
       timerEl.classList.remove('danger');
-      const lineH = track.firstElementChild ? track.firstElementChild.getBoundingClientRect().height : 34;
-      const totalScroll = Math.max(0, track.scrollHeight - frame.clientHeight * 0.6);
+      const firstLine = track.firstElementChild;
+      const lineH = firstLine ? firstLine.getBoundingClientRect().height : 46;
+      // Строки сменяются шагом — на высоту строки. При плавном движении
+      // на середине всегда видны части двух строк, а нужна ровно одна.
+      const perLine = limit / Math.max(1, lines.length);
+      let shown = -1;
       const loop = () => {
         if (done) return;
         const elapsed = (performance.now() - t0) / 1000;
@@ -973,10 +977,11 @@
           lastBeep = secLeft;
           if (secLeft > 0) beep(secLeft === 1 ? 1200 : 880, 0.09, 0.05);
         }
-        // Строка едет вверх ровно за отведённое время: к нулю последняя строка
-        // оказывается на месте читаемой.
-        const k = Math.min(1, elapsed / limit);
-        track.style.transform = 'translateY(' + (-totalScroll * k).toFixed(1) + 'px)';
+        const idx = Math.min(lines.length - 1, Math.floor(elapsed / perLine));
+        if (idx !== shown) {
+          shown = idx;
+          track.style.transform = 'translateY(' + (-idx * lineH) + 'px)';
+        }
         if (left <= 0) { finish(); return; }
         raf = requestAnimationFrame(loop);
       };

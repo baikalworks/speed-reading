@@ -849,18 +849,17 @@ body[data-theme="graphite"] .kids-stars{background:rgba(255,255,255,.08)}
 }
 
 /* чтение с маской */
-/* Окно чтения: видна одна строка, остальные закрыты маской.
-   Раньше был градиент по всему тексту — читалось как «серая полоска посередине». */
-.mask-window{position:relative;height:220px;overflow:hidden;border:1px solid var(--line);
+/* Окно чтения: ровно ОДНА строка. Высота окна равна высоте строки,
+   строки двигаются шагом строки — ничего не обрезается. */
+.mask-window{position:relative;height:46px;overflow:hidden;border:1px solid var(--line);
   border-radius:12px;background:var(--panel)}
-.mask-track{position:absolute;left:0;right:0;top:50%;transform:translateY(0);
-  will-change:transform;padding:0 22px}
-.mask-line{font-size:20px;line-height:1.6;padding:6px 0;color:var(--ink);
+.mask-track{position:absolute;left:0;right:0;top:0;transform:translateY(0);
+  will-change:transform;padding:0 16px}
+.mask-line{font-size:19px;height:46px;line-height:46px;color:var(--ink);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mask-guide{position:absolute;left:0;right:0;top:50%;height:44px;transform:translateY(-50%);
-  pointer-events:none;border-top:2px solid var(--accent);border-bottom:2px solid var(--accent);
-  background:color-mix(in srgb, var(--accent) 6%, transparent);border-radius:6px}
-@media (max-width:520px){.mask-window{height:180px}.mask-line{font-size:17px}}
+.mask-guide{position:absolute;left:0;right:0;top:0;bottom:0;
+  pointer-events:none;background:color-mix(in srgb, var(--accent) 7%, transparent);border-radius:10px}
+@media (max-width:520px){.mask-window{height:42px}.mask-line{font-size:16px;height:42px;line-height:42px}}
 .mask-frame{position:relative;height:300px;overflow:hidden;border:1px solid var(--line);border-radius:12px;
   background:var(--panel);padding:0 18px}
 .mask-frame:before,.mask-frame:after{content:"";position:absolute;left:0;right:0;height:52px;pointer-events:none;z-index:2}
