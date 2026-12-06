@@ -4,7 +4,7 @@
 
   const COURSE = window.COURSE;
   const KEY = 'speedread14_v1';
-  const VERSION = '1.15.0';
+  const VERSION = '1.15.3';
   const VERSION_DATE = '05.12.2026';
 
   const RANKS = COURSE.ranks;
@@ -79,13 +79,24 @@
       }
     }
     // Основной ключ пуст или битый — пробуем резервные копии.
-    const restored = restoreFromBackup();
-    if (restored) {
-      state = restored;
-      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* noop */ }
-      return;
+    // ВАЖНО: копии берём ТОЛЬКО если основной ключ был (то есть данные были,
+    // но испортились). На новом устройстве копий быть не должно — иначе
+    // приложение поднимало бы чужой старый прогресс.
+    if (raw !== null || hasBackup()) {
+      const restored = restoreFromBackup();
+      if (restored) {
+        state = restored;
+        try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* noop */ }
+        return;
+      }
     }
     state = blank();
+  }
+
+  function hasBackup() {
+    try {
+      return BACKUP_KEYS.some(k => !!localStorage.getItem(k));
+    } catch (e) { return false; }
   }
 
   function backup() {
@@ -432,7 +443,14 @@
     COURSE, RANKS, ACH, ACH_ICON, VERSION, VERSION_DATE,
     $, $$, esc, wc, fmtTime, fmtNum, pct, todayKey, dayDiff,
     get state() { return state; },
-    save, load, importState, hadRestore, reset() { state = blank(); save(); },
+    save, load, importState, hadRestore,
+    reset() {
+      state = blank();
+      // «Начать заново» должно стирать и резервные копии, иначе при следующем
+      // запуске старый прогресс вернётся из копии.
+      try { BACKUP_KEYS.forEach(k => localStorage.removeItem(k)); } catch (e) { /* noop */ }
+      save();
+    },
     rankOf, addXP, unlock, checkAchievements,
     pushMeasure, completeExercise, completeQuiz, completeLesson, lessonReady, exKey,
     renderHud, toast, confetti, modal, wake

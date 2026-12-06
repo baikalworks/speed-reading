@@ -1041,12 +1041,17 @@
     const unlocked = trackUnlocked(track);
     const isKids = !!card.querySelector('.kid-lvl');
     const sel = isKids ? '.kid-lvl' : '.lvl';
+    const done = A.state.trainDone || {};
     card.querySelectorAll(sel).forEach(b => {
       const L = +b.dataset.lvl;
-      b.classList.toggle('passed', L < unlocked);
+      // Уровень пройден, если он ниже открытого ИЛИ отмечен в trainDone.
+      // Без второй проверки последний уровень терял галочку: unlocked уже равен
+      // ему, «ниже открытого» не выполнялось, и отметка стиралась при перерисовке.
+      const passed = (L < unlocked) || !!done[track.id + ':' + L];
+      b.classList.toggle('passed', passed);
       b.classList.toggle('locked', L > unlocked);
       b.disabled = L > unlocked;
-      if (isKids) b.textContent = L < unlocked ? '✓' : track.levels[L - 1].name;
+      if (isKids) b.textContent = passed ? '✓' : track.levels[L - 1].name;
     });
     const bl = card.querySelector('[data-boost]');
     if (bl) {
@@ -1344,13 +1349,16 @@
     const lockedCount = Q.parts.length - shownParts;
 
     // Стикеры: выдан, если все 4 уровня игры пройдены.
-    const stickersHTML = (Q.stickers || []).map(s => {
-      const g = games.find(x => x.id === 'k_' + s.id) || games.find(x => x.id.indexOf(s.id) >= 0);
-      const passedLevels = g ? g.levels.filter((lv, li) => {
-        const unlocked = st.train[g.id] || 1;
-        return (li + 1 < unlocked) || (st.trainDone && st.trainDone[g.id + ':' + (li + 1)]);
-      }).length : 0;
-      const got = g && passedLevels >= g.levels.length;
+    // id стикера — это имя игры без префикса k_ (schulte, wedge, read, rsvp, odd, order).
+    const stickerHTML = (Q.stickers || []).map(s => {
+      const gid = 'k_' + s.id;
+      const g = games.find(x => x.id === gid);
+      if (!g) return '';
+      const doneLevels = g.levels.filter((lv, li) =>
+        (st.trainDone && st.trainDone[gid + ':' + (li + 1)]) ||
+        ((st.train[gid] || 1) > li + 1)
+      ).length;
+      const got = doneLevels >= g.levels.length;
       return '<div class="sticker' + (got ? ' on' : '') + '">' +
         '<span class="se">' + (got ? s.emoji : '🔒') + '</span>' +
         '<b>' + esc(got ? s.title : '???') + '</b>' +
@@ -1399,7 +1407,7 @@
       '<div class="quest-block">' +
         '<div class="section-head"><h2>Стикеры</h2>' +
         '<span class="hint">за каждую игру, где пройдены все 4 уровня</span></div>' +
-        '<div class="sticker-grid">' + stickersHTML + '</div>' +
+        '<div class="sticker-grid">' + stickerHTML + '</div>' +
       '</div>' +
 
       '<div id="kids-host" style="margin-top:20px"></div>' +
