@@ -727,7 +727,7 @@
       askQuestions(qhost, p.questions, (res) => {
         const comp = p.questions.length ? pct(res.score, res.total) : 100;
         const eff = Math.round(realWpm * comp / 100);
-        resultBox(body, {
+        const box = resultBox(body, {
           title: 'Тренажёр пройден',
           nums: [
             { v: realWpm, l: 'фактический темп' },
@@ -737,6 +737,18 @@
           msg: esc(comp >= 70
             ? 'Понимание держится. Темп чуть выше привычного — это и есть тренировка.'
             : 'Понимание просело. На следующем проходе снизьте темп или прочитайте текст обычным способом.')
+        });
+        // Кнопка «Повторить» прямо в результате: раньше после текста оставалась
+        // только «Заново» в панели сверху, и её приходилось искать.
+        const again = document.createElement('div');
+        again.style.cssText = 'margin-top:14px;display:flex;gap:10px;flex-wrap:wrap';
+        again.innerHTML = '<button class="btn btn-primary btn-sm" data-again>↺ Повторить</button>';
+        box.appendChild(again);
+        again.querySelector('[data-again]').addEventListener('click', () => {
+          stopClock();
+          A.wake.release();
+          body.innerHTML = '';
+          reader(body, ex, ctx);
         });
         ctx.complete({ wpm: realWpm, comp: comp, eff: eff, seconds: Math.round(elapsed) }, ex, {});
       });

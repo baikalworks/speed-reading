@@ -4,7 +4,7 @@
 
   const COURSE = window.COURSE;
   const KEY = 'speedread14_v1';
-  const VERSION = '1.13.0';
+  const VERSION = '1.14.1';
   const VERSION_DATE = '05.12.2026';
 
   const RANKS = COURSE.ranks;
@@ -54,20 +54,105 @@
   let state;
   let memoryOnly = false;
 
+  /* --- резервные копии прогресса ---------------------------------------
+     Раньше была одна запись: сбой записи или очистка ключа стирали всё.
+     Теперь держим три снимка по кругу и всегда можем откатиться.
+     Объявлено ДО load(), иначе при первом запуске будет ReferenceError. */
+  const BACKUP_KEYS = [KEY + '_bak1', KEY + '_bak2', KEY + '_bak3'];
+  let lastBackup = 0;
+
   function load() {
+    let raw = null;
     try {
-      const raw = localStorage.getItem(KEY);
-      if (raw) {
+      raw = localStorage.getItem(KEY);
+    } catch (e) {
+      memoryOnly = true;
+    }
+    if (raw) {
+      try {
         state = Object.assign(blank(), JSON.parse(raw));
         state.rec = Object.assign(blank().rec, state.rec || {});
+        backupNow();
         return;
+      } catch (e) {
+        // Запись битая — не стираем её молча, а пробуем резервные копии.
       }
-    } catch (e) { memoryOnly = true; }
+    }
+    // Основной ключ пуст или битый — пробуем резервные копии.
+    const restored = restoreFromBackup();
+    if (restored) {
+      state = restored;
+      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* noop */ }
+      return;
+    }
     state = blank();
   }
+
+  function backup() {
+    const now = Date.now();
+    if (now - lastBackup < 60000) return;   // не чаще раза в минуту
+    lastBackup = now;
+    backupNow();
+  }
+
+  /* Снимок без ограничения по времени — нужен при загрузке и при импорте. */
+  function backupNow() {
+    try {
+      const data = JSON.stringify({ at: new Date().toISOString(), state: state });
+      // сдвигаем: bak3 ← bak2 ← bak1 ← текущее
+      try { localStorage.setItem(BACKUP_KEYS[2], localStorage.getItem(BACKUP_KEYS[1]) || ''); } catch (e) {}
+      try { localStorage.setItem(BACKUP_KEYS[1], localStorage.getItem(BACKUP_KEYS[0]) || ''); } catch (e) {}
+      try { localStorage.setItem(BACKUP_KEYS[0], data); } catch (e) {}
+    } catch (e) { /* место кончилось — не страшно */ }
+  }
+
+  // Флаг для сообщения: при загрузке DOM ещё не готов, toast звать нельзя.
+  // Объявлен ДО restoreFromBackup — иначе там будет ReferenceError.
+  let restoredFromBackup = false;
+  function hadRestore() { return restoredFromBackup; }
+
+  function restoreFromBackup() {
+    for (let i = 0; i < BACKUP_KEYS.length; i++) {
+      try {
+        const raw = localStorage.getItem(BACKUP_KEYS[i]);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.state && (parsed.state.xp || Object.keys(parsed.state.days || {}).length)) {
+          const s = Object.assign(blank(), parsed.state);
+          s.rec = Object.assign(blank().rec, s.rec || {});
+          restoredFromBackup = true;
+          return s;
+        }
+      } catch (e) { /* битая копия — берём следующую */ }
+    }
+    return null;
+  }
+
   function save() {
     if (memoryOnly) return;
-    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { memoryOnly = true; }
+    try {
+      localStorage.setItem(KEY, JSON.stringify(state));
+      backup();
+    } catch (e) {
+      memoryOnly = true;
+      // Место кончилось: чистим старые копии и пробуем ещё раз.
+      try {
+        BACKUP_KEYS.forEach(k => localStorage.removeItem(k));
+        localStorage.setItem(KEY, JSON.stringify(state));
+        memoryOnly = false;
+      } catch (e2) { /* уже ничего не сделать */ }
+    }
+  }
+
+  /* Полная замена состояния из файла (импорт прогресса). */
+  function importState(obj) {
+    if (!obj || typeof obj !== 'object') throw new Error('не похоже на файл прогресса');
+    const merged = Object.assign(blank(), obj);
+    merged.rec = Object.assign(blank().rec, obj.rec || {});
+    if (obj.state) return importState(obj.state);  // файл из резервной копии
+    state = merged;
+    save();
+    return state;
   }
 
   /* ------------------------------- ranks ------------------------------- */
@@ -347,7 +432,7 @@
     COURSE, RANKS, ACH, ACH_ICON, VERSION, VERSION_DATE,
     $, $$, esc, wc, fmtTime, fmtNum, pct, todayKey, dayDiff,
     get state() { return state; },
-    save, load, reset() { state = blank(); save(); },
+    save, load, importState, hadRestore, reset() { state = blank(); save(); },
     rankOf, addXP, unlock, checkAchievements,
     pushMeasure, completeExercise, completeQuiz, completeLesson, lessonReady, exKey,
     renderHud, toast, confetti, modal, wake

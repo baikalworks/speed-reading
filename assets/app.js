@@ -639,11 +639,16 @@
       if (t && !t.querySelector('.dot') && !t.classList.contains('done')) t.insertAdjacentHTML('beforeend', '<span class="dot"></span>');
       const fin = $('[data-finish]', view);
       if (fin) {
-        // пересобрать кнопку закрытия дня
-        const ev = document.querySelector('[data-close-day]');
-        if (!ev && A.lessonReady(day) && !A.state.days[day]) {
+        // Кнопка закрытия дня. Обработчик вешаем на ТУ кнопку, которую только что
+        // создали: раньше искали [data-close-day] по всему документу, находили
+        // старую (или не находили вовсе), и «Закрыть день» не срабатывала.
+        if (A.lessonReady(day) && !A.state.days[day]) {
           fin.innerHTML = '<button class="btn btn-primary" data-close-day style="width:100%;padding:15px">Закрыть день ' + day + ' и получить +40 XP</button>';
-          fin.querySelector('[data-close-day]').addEventListener('click', () => { A.completeLesson(day); setTimeout(render, 260); });
+          const closeBtn = fin.querySelector('[data-close-day]');
+          if (closeBtn) closeBtn.addEventListener('click', () => {
+            A.completeLesson(day);
+            setTimeout(render, 260);
+          });
         }
       }
     });
@@ -781,12 +786,26 @@
 
   /* ------------------------------ настройки ---------------------------- */
   function exportProgress() {
-    const blob = new Blob([JSON.stringify(A.state, null, 2)], { type: 'application/json' });
+    // В файл кладём и сам прогресс, и обёртку с версией: так файл можно
+    // проверить глазами и загрузить на любом устройстве.
+    const payload = {
+      app: 'Скорочтение за 14 дней',
+      version: A.VERSION,
+      exported: new Date().toISOString(),
+      xp: A.state.xp || 0,
+      daysDone: Object.keys(A.state.days || {}).length,
+      state: A.state
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
+    const d = new Date();
+    const stamp = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' +
+      String(d.getDate()).padStart(2, '0');
     a.href = URL.createObjectURL(blob);
-    a.download = 'skorochtenie-progress.json';
+    a.download = 'skorochtenie-progress-' + stamp + '.json';
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    A.toast('Файл с прогрессом скачан', '', '↓');
   }
 
   function renderSettings() {
@@ -829,9 +848,15 @@
       '<div class="section"><div class="section-head"><h2>Данные</h2></div>' +
         '<div class="panel panel-pad" style="display:flex;gap:10px;flex-wrap:wrap">' +
           '<button class="btn btn-ghost btn-sm" data-export>Скачать прогресс (JSON)</button>' +
+          '<button class="btn btn-ghost btn-sm" data-import>Загрузить прогресс из файла</button>' +
+          '<input type="file" accept=".json,application/json" data-import-file hidden>' +
           '<button class="btn btn-ghost btn-sm" data-install>Установить на телефон</button>' +
           '<button class="btn btn-ghost btn-sm" data-reset style="color:#a12a20;border-color:#f3d3cf">Начать заново</button>' +
         '</div>' +
+        '<p class="footer-note" style="margin-top:12px">Прогресс хранится в этом браузере и привязан к адресу страницы. ' +
+        'Чтобы не потерять его при обновлении или переустановке: скачайте файл на одном устройстве ' +
+        'и загрузите на другом. Дополнительно браузер держит три резервные копии — если основная запись ' +
+        'испортится, прогресс восстановится сам.</p>' +
         '<p class="footer-note">' + esc(C.meta.note) + '</p>' +
         '<p class="footer-note">Версия ' + A.VERSION + ' · ' + A.VERSION_DATE + '</p></div>' +
       '</div>';
@@ -853,6 +878,31 @@
       A.toast('План: ' + b.dataset.budget + ' минут в день', '', '✓');
     }));
     $('[data-export]', view).addEventListener('click', exportProgress);
+    // Загрузка прогресса из файла: раньше кнопки не было, и прогресс нельзя
+    // было перенести на другое устройство или восстановить после сбоя.
+    const importBtn = $('[data-import]', view);
+    const importFile = $('[data-import-file]', view);
+    if (importBtn && importFile) {
+      importBtn.addEventListener('click', () => importFile.click());
+      importFile.addEventListener('change', () => {
+        const f = importFile.files && importFile.files[0];
+        if (!f) return;
+        const rd = new FileReader();
+        rd.onload = () => {
+          try {
+            const obj = JSON.parse(String(rd.result || '{}'));
+            const s = A.importState(obj);
+            A.toast('Прогресс загружен: ' + Math.round(s.xp || 0) + ' XP, дней ' +
+              Object.keys(s.days || {}).length, 'ach', '✓');
+            setTimeout(render, 300);
+          } catch (e) {
+            A.toast('Не удалось прочитать файл: ' + e.message, 'bad', '!');
+          }
+          importFile.value = '';
+        };
+        rd.readAsText(f);
+      });
+    }
     const instBtn = $('[data-install]', view);
     if (instBtn) instBtn.addEventListener('click', installHelp);
     $('[data-reset]', view).addEventListener('click', confirmReset);
@@ -896,11 +946,13 @@
         ] },
       { id: 'rsvp', title: 'RSVP', icon: 'measure',
         desc: 'Слова в центре экрана. Узнавайте без проговаривания, потом проверьте понимание.',
+        // Темп снижен вдвое: 300 слов/мин на старте оказалось слишком быстро,
+        // текст не успевали понимать. Ускорение стартует от этого же темпа.
         levels: [
-          { name: '300', type: 'rsvp', xp: 15, base: 300, params: { textKey: 'attention', questions: qA } },
-          { name: '400', type: 'rsvp', xp: 20, base: 400, params: { textKey: 'attention', questions: qA } },
-          { name: '500', type: 'rsvp', xp: 25, base: 500, params: { textKey: 'attention', questions: qA } },
-          { name: '600', type: 'rsvp', xp: 30, base: 600, params: { textKey: 'attention', questions: qA } }
+          { name: '150', type: 'rsvp', xp: 15, base: 150, params: { textKey: 'attention', questions: qA } },
+          { name: '200', type: 'rsvp', xp: 20, base: 200, params: { textKey: 'attention', questions: qA } },
+          { name: '250', type: 'rsvp', xp: 25, base: 250, params: { textKey: 'attention', questions: qA } },
+          { name: '300', type: 'rsvp', xp: 30, base: 300, params: { textKey: 'attention', questions: qA } }
         ] },
       { id: 'blocks', title: 'Блоки по 4 слова', icon: 'reader', pool: 'adult',
         desc: 'Подсвечиваются четыре слова сразу и сменяются — тот же ритм, что в счёте 1-2-3-4.',
@@ -926,6 +978,9 @@
     const qs = all[key];
     if (!qs || !qs.length) return [];
     // Перемешиваем варианты, чтобы правильный ответ не был всегда первым.
+    // ВАЖНО: поле называется `a` — именно его читает askQuestions в train.js.
+    // Если положить ответ в `answer`, проверка сравнивает с undefined и все
+    // ответы считаются неверными.
     return qs.map(q => {
       const idx = q.options.map((o, i) => ({ o: o, i: i }));
       for (let i = idx.length - 1; i > 0; i--) {
@@ -935,7 +990,7 @@
       return {
         q: q.q,
         options: idx.map(x => x.o),
-        answer: idx.findIndex(x => x.i === q.a)
+        a: idx.findIndex(x => x.i === q.a)
       };
     });
   }
@@ -1615,7 +1670,16 @@
     const lbl = btn && btn.querySelector('.mode-label');
     const sync = () => {
       document.body.setAttribute('data-mode', A.state.mode === 'kids' ? 'kids' : 'adult');
-      if (lbl) lbl.textContent = A.state.mode === 'kids' ? 'Взрослый' : 'Детский';
+      // Раньше подпись показывала, куда переключимся, — и путала: в детском
+      // режиме было написано «Взрослый», а рядом шли уроки. Теперь подпись
+      // называет ТЕКУЩИЙ режим.
+      if (lbl) lbl.textContent = A.state.mode === 'kids' ? 'Детский' : 'Взрослый';
+      if (btn) {
+        btn.title = A.state.mode === 'kids'
+          ? 'Сейчас детский режим. Нажмите, чтобы переключить на взрослый'
+          : 'Сейчас взрослый режим. Нажмите, чтобы включить детский';
+        btn.classList.toggle('is-kids', A.state.mode === 'kids');
+      }
     };
     sync();
     if (!btn) return;
@@ -1843,6 +1907,15 @@
   const settBtn0 = document.getElementById('btn-settings');
   if (settBtn0) settBtn0.addEventListener('click', () => { location.hash = '#/settings'; });
   render();
+  if (A.hadRestore && A.hadRestore()) {
+    A.toast('Прогресс восстановлен из резервной копии', 'ach', '↺');
+  }
+  // Телефон убивает вкладку в фоне без предупреждения: сохраняем при уходе
+  // со страницы и при сворачивании, иначе последние действия теряются.
+  window.addEventListener('pagehide', () => { try { A.save(); } catch (e) {} });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { try { A.save(); } catch (e) {} }
+  });
   if (!A.state.name && !A.state.xp && !Object.keys(A.state.days).length) {
     onboarding();
   }

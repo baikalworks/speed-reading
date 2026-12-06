@@ -785,6 +785,9 @@ button,.opt,.day,label{touch-action:manipulation}
 
 /* режим обучения */
 .mode-btn{width:auto;padding:0 10px;display:inline-flex;align-items:center;gap:6px;border-radius:999px}
+/* В детском режиме кнопка подсвечена — видно, что режим включён. */
+.mode-btn.is-kids{border-color:#f0b429;background:#fff5d6;color:#a86500;font-weight:700}
+body[data-theme="graphite"] .mode-btn.is-kids{background:#3a2f14;border-color:#6b5522;color:#f0c25a}
 .mode-label{font-size:12.5px;font-weight:700}
 @media (max-width:1100px){.mode-label{display:none}.mode-btn{padding:0;width:32px;justify-content:center}}
 .mode-cards{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0 4px}
