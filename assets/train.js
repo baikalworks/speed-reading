@@ -76,6 +76,27 @@
   }
   function letters(i) { return String.fromCharCode(1040 + i); }
 
+  /* Кнопки под результатом: «Повторить» всегда, «Далее» — если есть куда идти.
+     Раньше после результата приходилось прокручивать наверх к выбору уровня. */
+  function resultActions(box, onAgain, onNext) {
+    if (!box) return;
+    const row = el('div', 'result-actions');
+    row.style.cssText = 'margin-top:16px;display:flex;gap:10px;flex-wrap:wrap';
+    if (onAgain) {
+      const a = el('button', 'btn btn-primary btn-sm');
+      a.textContent = '↺ Повторить';
+      a.addEventListener('click', onAgain);
+      row.appendChild(a);
+    }
+    if (onNext) {
+      const n = el('button', 'btn btn-ghost btn-sm');
+      n.textContent = 'Далее →';
+      n.addEventListener('click', onNext);
+      row.appendChild(n);
+    }
+    if (row.children.length) box.appendChild(row);
+  }
+
   /* ---------------------------- questions ---------------------------- */
   function askQuestions(host, questions, onDone, opts) {
     opts = opts || {};
@@ -788,7 +809,7 @@
         '<button class="btn btn-ghost" data-finish disabled>Готово</button>' +
         '<button class="btn btn-ghost" data-restart>Заново</button>' +
         '<div class="timer" data-timer>' + fmtTime(limit) + '</div>' +
-        '<span class="muted">Успейте прочитать текст до нуля. Время тает — читайте быстрее.</span>' +
+        '<span class="muted" data-hint>Прочитайте текст за ' + limit + ' секунд. Нажмите «Готово», когда дочитаете.</span>' +
       '</div>' +
       '<div class="reader-frame" data-frame><div class="reader-text" data-text>' + textParas(txt.text) + '</div></div>' +
       '<div data-q></div>';
@@ -875,24 +896,48 @@
       }
       resultBox(body, {
         tone: 'win',
-        title: 'Успели',
+        title: 'Успели прочитать',
         nums: [
           { v: wpm, l: 'слов/мин' },
+          { v: Math.round(sec) + ' с', l: 'потрачено' },
           { v: (limit - sec).toFixed(1) + ' с', l: 'запас' }
         ],
-        msg: 'Текст прочитан до нуля. В следующий раз времени будет меньше — это и есть тренировка темпа.'
+        msg: heapLeft(limit - sec) + ' В следующий раз лимит будет меньше — так растёт темп.'
       });
       ctx.complete({ wpm: wpm, comp: null, pass: true, seconds: Math.round(sec) }, ex, {});
     }
+
+    /* Понятная фраза вместо «прочитан до нуля»: таймер останавливается,
+       когда нажали «Готово», поэтому «до нуля» противоречило запасу. */
+    function heapLeft(left) {
+      if (left >= 10) return 'Вы дочитали раньше срока — осталось ' + Math.round(left) + ' с.';
+      if (left >= 1) return 'Вы уложились почти впритык, запас ' + left.toFixed(1) + ' с.';
+      return 'Вы дочитали ровно к концу времени.';
+    }
   }
 
+  /* Случайный текст без повторов: идём по очереди, чтобы один и тот же
+     текст не выпадал несколько раз подряд. */
   function pickRandomText() {
     const keys = Object.keys(A.COURSE.texts).filter(k => {
       const n = wc(A.COURSE.texts[k].text);
       return k.indexOf('kid_') !== 0 && n >= 120 && n <= 520;
     });
-    const k = keys[Math.floor(Math.random() * keys.length)] || 'attention';
-    return A.COURSE.texts[k];
+    if (!keys.length) return A.COURSE.texts.attention;
+    const st = A.state;
+    if (!st.textQueue) st.textQueue = {};
+    let q = Array.isArray(st.textQueue.rand) ? st.textQueue.rand.filter(k => keys.indexOf(k) >= 0) : [];
+    if (!q.length) {
+      q = keys.slice();
+      for (let i = q.length - 1; i > 0; i--) {
+        const j = (Math.random() * (i + 1)) | 0;
+        [q[i], q[j]] = [q[j], q[i]];
+      }
+    }
+    const k = q.shift();
+    st.textQueue.rand = q;
+    try { A.save(); } catch (e) { /* noop */ }
+    return A.COURSE.texts[k] || A.COURSE.texts.attention;
   }
 
   /* --------------------------- маска (антирегрессия) ------------------ */
@@ -1315,12 +1360,13 @@
       timeEl.classList.remove('danger');
       if (timeout) {
         bestEl.textContent = limit + ' с';
-        resultBox(body, {
+        const tbox = resultBox(body, {
           tone: 'lose',
           title: 'Время вышло',
           nums: [{ v: limit + ' с', l: 'лимит' }, { v: errors, l: 'ошибок' }],
           msg: 'Не успели найти все числа. Попробуйте ещё раз или начните с уровня проще.'
         });
+        resultActions(tbox, () => { body.innerHTML = ''; schulte(body, ex, ctx); });
         ctx.complete({ seconds: limit, errors: errors, valid: false, timeout: true }, ex, {});
         msg.innerHTML = '';
         return;
@@ -1331,7 +1377,7 @@
       const prev = A.state.rec.schulte[n];
       if (valid && (!prev || best < prev)) A.state.rec.schulte[n] = best;
       bestEl.textContent = best.toFixed(1) + ' с';
-      resultBox(body, {
+      const box = resultBox(body, {
         tone: best <= target && valid ? 'win' : '',
         title: !valid ? 'Слишком быстро для честного прохода'
           : (best <= target ? 'Быстрее норматива' : 'Раунд завершён'),
@@ -1345,6 +1391,7 @@
           : ('Норматив для новичка — ' + target + ' секунд. ' +
             (prev ? 'Ваш прежний рекорд: ' + prev.toFixed(1) + ' с.' : 'Это первый результат, он уже записан.'))
       });
+      resultActions(box, () => { body.innerHTML = ''; schulte(body, ex, ctx); });
       ctx.complete({ seconds: +best.toFixed(1), errors: errors, valid: valid }, ex, {});
       msg.innerHTML = '';
     }

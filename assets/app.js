@@ -1005,12 +1005,34 @@
     return Object.assign(base, { mode: 'rsvp', wpm: eff, questions: qs });
   }
 
+  /* Выбор текста без повторов: идём по перемешанной очереди и запоминаем,
+     что уже читали. Раньше был чистый random — один и тот же текст («Река»)
+     выпадал несколько раз подряд. */
   function pickTextKey(kind) {
     const keys = Object.keys(C.texts);
     const pool = kind === 'kids'
       ? keys.filter(k => k.indexOf('kid_') === 0)
       : keys.filter(k => k.indexOf('kid_') !== 0 && wc(C.texts[k].text) >= 120 && wc(C.texts[k].text) <= 520);
-    return pool[Math.floor(Math.random() * pool.length)] || 'attention';
+    if (!pool.length) return 'attention';
+
+    const st = A.state;
+    if (!st.textQueue) st.textQueue = {};
+    const qkey = 'queue_' + kind;
+
+    // Очередь пуста или в ней остались уже прочитанные — собираем новую.
+    let q = Array.isArray(st.textQueue[qkey]) ? st.textQueue[qkey].filter(k => pool.indexOf(k) >= 0) : [];
+    if (!q.length) {
+      q = pool.slice();
+      // Перемешиваем
+      for (let i = q.length - 1; i > 0; i--) {
+        const j = (Math.random() * (i + 1)) | 0;
+        [q[i], q[j]] = [q[j], q[i]];
+      }
+    }
+    const pick = q.shift();
+    st.textQueue[qkey] = q;
+    A.save();
+    return pick || 'attention';
   }
 
   function trackUnlocked(track) { return A.state.train[track.id] || 1; }
@@ -1256,7 +1278,7 @@
           { name: '7', type: 'wedge', xp: 10, base: 48, params: { rows: 7 } }
         ] },
       { id: 'k_read', title: 'Успей прочитать', emoji: '⏱', icon: 'reader', pool: 'kids',
-        desc: 'Короткая история и таймер. Успей до нуля!',
+        desc: 'Короткая история и таймер. Прочитайте её быстрее отведённого времени.',
         levels: [
           { name: '60', type: 'timedread', xp: 5, base: 60 },
           { name: '50', type: 'timedread', xp: 5, base: 50 },
