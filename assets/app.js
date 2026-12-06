@@ -1891,6 +1891,9 @@
         navigator.serviceWorker.register('service-worker.js').then((reg) => {
           const check = () => { if (reg.waiting && navigator.serviceWorker.controller) offerUpdate(reg); };
           check();
+          // Принудительно проверяем обновление при каждом открытии: иначе
+          // телефон может неделями показывать старую версию из кэша.
+          try { reg.update(); } catch (e) { /* noop */ }
           reg.addEventListener('updatefound', () => {
             const nw = reg.installing;
             if (!nw) return;

@@ -150,6 +150,17 @@
       });
       wrap.querySelector('[data-check]').style.display = 'none';
       wrap.querySelector('[data-count]').textContent = 'Правильно: ' + score + ' из ' + questions.length;
+      // Явный итог под вопросами: понятно, сколько верно и что дальше.
+      const sum = el('div', 'quiz-sum ' + (score === questions.length ? 'allright' : ''));
+      sum.style.cssText = 'margin-top:14px;padding:12px 14px;border-radius:12px;font-weight:700;' +
+        (score === questions.length
+          ? 'background:var(--green-soft);color:#0b6b51'
+          : 'background:#fff8ee;color:#8a5a00');
+      sum.textContent = score === questions.length
+        ? '✓ Все ответы верные — ' + score + ' из ' + questions.length
+        : 'Верно ' + score + ' из ' + questions.length +
+          '. Зелёным отмечены правильные варианты, красным — ваши ошибки.';
+      wrap.appendChild(sum);
       if (onDone) onDone({ score: score, total: questions.length });
     });
   }
