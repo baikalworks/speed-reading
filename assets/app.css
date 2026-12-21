@@ -915,8 +915,11 @@ body[data-theme="graphite"] .sticker.on{background:#241d10;border-color:#4a3c22}
 .rings-box{margin:16px 0 4px}
 .rings-stage{position:relative;width:min(400px,92vw);aspect-ratio:1;margin:0 auto;
   user-select:none;touch-action:manipulation;overflow:hidden}
-.rings-ring{position:absolute;inset:0;will-change:transform;transform-origin:50% 50%}
-.ring-num{position:absolute;width:32px;height:32px;border-radius:50%;border:1px solid var(--line);
+.rings-ring{position:absolute;inset:0;will-change:transform;transform-origin:50% 50%;
+  /* Кольца лежат стопкой во всю сцену. Без pointer-events:none верхнее кольцо
+     перехватывает клики по числам нижних колец — было «работает только 1». */
+  pointer-events:none}
+.ring-num{pointer-events:auto;position:absolute;width:32px;height:32px;border-radius:50%;border:1px solid var(--line);
   background:var(--panel);color:var(--ink);font-weight:800;font-size:13px;line-height:1;padding:0;
   display:flex;align-items:center;justify-content:center;cursor:pointer;touch-action:manipulation;
   transform:translate(-50%,-50%);transition:background .12s,border-color .12s,color .12s,opacity .15s;
