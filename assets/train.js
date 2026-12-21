@@ -1909,6 +1909,709 @@
       'Нажмите «Старт» и найдите её. Таких точек нужно ' + targets + '.</div>';
   }
 
+  /* ------------------------------- gears ------------------------------ */
+  /* «Шестерёнки»: числа от 1 до N разбросаны по вращающимся шестерёнкам.
+     В ролике — 1–30 на трёх шестерёнках (бирюзовая, розовая, жёлтая) за
+     40 секунд, следующее число подсвечено красным. Нажимать по порядку. */
+  const DEFAULT_GEARS = [
+    { count: 12, x: 30, y: 57, r: 30, dir: 1, color: '#3fd6c0' },
+    { count: 10, x: 72, y: 26, r: 24, dir: -1, color: '#e356cf' },
+    { count: 8, x: 74, y: 70, r: 19, dir: 1, color: '#f2c84b' }
+  ];
+
+  function gears(body, ex, ctx) {
+    const p = ex.params || {};
+    const total = p.total || 30;
+    const gearDefs = (p.gears && p.gears.length) ? p.gears : DEFAULT_GEARS;
+    const limit = p.countdown || p.targetSec || 40;
+    const g = gearDefs;
+
+    body.innerHTML =
+      '<div class="reader-controls">' +
+        '<button class="btn btn-primary" data-start>Старт</button>' +
+        '<button class="btn btn-ghost" data-stop disabled>Стоп</button>' +
+        '<div class="timer" data-timer>' + fmtTime(limit) + '</div>' +
+        '<span class="muted">Найдите числа по порядку. Ищите: <b data-next>1</b></span>' +
+      '</div>' +
+      '<div class="gears-box">' +
+        '<canvas class="gears-canvas" data-stage aria-label="Поле с шестерёнками"></canvas>' +
+        '<div class="rings-meta">' +
+          '<span>Найдено: <b data-found>0 / ' + total + '</b></span>' +
+          '<span>Ошибок: <b data-err>0</b></span>' +
+        '</div>' +
+      '</div>' +
+      '<div data-msg></div>';
+
+    const stage = body.querySelector('[data-stage]');
+    const c2 = stage.getContext('2d');
+    const startBtn = body.querySelector('[data-start]');
+    const stopBtn = body.querySelector('[data-stop]');
+    const timeEl = body.querySelector('[data-timer]');
+    const nextEl = body.querySelector('[data-next]');
+    const foundEl = body.querySelector('[data-found]');
+    const errEl = body.querySelector('[data-err]');
+    const msg = body.querySelector('[data-msg]');
+
+    let size = 360, dpr = 1, started = false, t0 = 0, tick = null, raf = null;
+    let next = 1, errors = 0, nums = [], angles = [], clickLock = 0;
+
+    function fit() {
+      const w = Math.round(stage.clientWidth) || 360;
+      size = Math.max(240, Math.min(460, w));
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      stage.width = Math.round(size * dpr);
+      stage.height = Math.round(size * dpr);
+      c2.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function build() {
+      const counts = g.map(x => Math.max(1, x.count || 1));
+      let sum = counts.reduce((a, b) => a + b, 0);
+      if (sum < total) counts[counts.length - 1] += total - sum;
+      while (sum > total && counts[counts.length - 1] > 1) { counts[counts.length - 1]--; sum--; }
+      const arr = Array.from({ length: total }, (_, i) => i + 1);
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = (Math.random() * (i + 1)) | 0;
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      nums = [];
+      let k = 0;
+      g.forEach((gear, gi) => {
+        const count = counts[gi];
+        const offset = Math.random() * Math.PI * 2;
+        for (let i = 0; i < count; i++) {
+          nums.push({ v: arr[k++], gi: gi, ang: offset + i * Math.PI * 2 / count, found: false, px: 0, py: 0 });
+        }
+      });
+      nums.sort((a, b) => a.v - b.v);
+    }
+
+    function gearPath(cx, cy, R, teeth, toothH) {
+      const step = Math.PI * 2 / teeth;
+      c2.beginPath();
+      for (let i = 0; i < teeth; i++) {
+        const a0 = i * step, a1 = a0 + step * 0.5, a2 = a0 + step;
+        if (i === 0) c2.moveTo(cx + R * Math.cos(a0), cy + R * Math.sin(a0));
+        else c2.lineTo(cx + R * Math.cos(a0), cy + R * Math.sin(a0));
+        c2.arc(cx, cy, R, a0, a1, false);
+        c2.lineTo(cx + (R - toothH) * Math.cos(a1), cy + (R - toothH) * Math.sin(a1));
+        c2.arc(cx, cy, R - toothH, a1, a2, false);
+      }
+      c2.closePath();
+    }
+
+    function gearAngle(gear, gi, tt) {
+      return angles[gi] + tt * (gear.dir === -1 ? -1 : 1) * 2 * Math.PI / (gear.period || 24);
+    }
+
+    function draw(now) {
+      const tt = started ? Math.max(0, (now - t0) / 1000) : 0;
+      c2.clearRect(0, 0, size, size);
+      const lw = Math.max(1.6, size * 0.005);
+      g.forEach((gear, gi) => {
+        const cx = gear.x / 100 * size, cy = gear.y / 100 * size, R = gear.r / 100 * size;
+        const teeth = Math.max(8, Math.round(R / 7));
+        c2.save();
+        c2.translate(cx, cy);
+        c2.rotate(gearAngle(gear, gi, tt));
+        c2.translate(-cx, -cy);
+        c2.strokeStyle = gear.color;
+        c2.lineWidth = lw;
+        c2.shadowColor = gear.color;
+        c2.shadowBlur = size * 0.025;
+        gearPath(cx, cy, R, teeth, Math.max(4, R * 0.09));
+        c2.stroke();
+        c2.restore();
+        c2.beginPath();
+        c2.arc(cx, cy, R * 0.55, 0, Math.PI * 2);
+        c2.strokeStyle = 'rgba(255,255,255,.10)';
+        c2.lineWidth = 1;
+        c2.stroke();
+        c2.beginPath();
+        c2.arc(cx, cy, Math.max(3, R * 0.08), 0, Math.PI * 2);
+        c2.fillStyle = gear.color;
+        c2.fill();
+      });
+      const fs = Math.max(11, Math.round(size * 0.036));
+      c2.font = '700 ' + fs + 'px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+      c2.textAlign = 'center';
+      c2.textBaseline = 'middle';
+      nums.forEach(n => {
+        const gear = g[n.gi];
+        const cx = gear.x / 100 * size, cy = gear.y / 100 * size, R = gear.r / 100 * size;
+        const a = n.ang + gearAngle(gear, n.gi, tt);
+        const orbit = R * 0.72;
+        n.px = cx + orbit * Math.cos(a);
+        n.py = cy + orbit * Math.sin(a);
+        if (n.found) c2.fillStyle = 'rgba(244,247,252,.16)';
+        else if (n.v === next) c2.fillStyle = '#ff5c5c';
+        else c2.fillStyle = 'rgba(244,247,252,.94)';
+        c2.fillText(String(n.v), n.px, n.py);
+      });
+    }
+
+    function loop(now) {
+      if (!started) { raf = null; return; }
+      if (!body.isConnected) { started = false; raf = null; return; }
+      draw(now);
+      raf = requestAnimationFrame(loop);
+    }
+
+    function finishAll(now, timeout) {
+      started = false;
+      A.wake.release();
+      clearInterval(tick);
+      if (raf) cancelAnimationFrame(raf);
+      raf = null;
+      startBtn.disabled = true;
+      stopBtn.disabled = true;
+      timeEl.classList.remove('danger');
+      const foundN = Math.min(total, next - 1);
+      const sec = timeout ? limit : (now - t0) / 1000;
+      timeEl.textContent = timeout ? '00:00' : fmtTime(Math.max(0, limit - sec));
+
+      if (timeout) {
+        const box = resultBox(body, {
+          tone: 'lose',
+          title: 'Время вышло',
+          nums: [
+            { v: foundN + ' / ' + total, l: 'найдено' },
+            { v: errors, l: 'ошибок' }
+          ],
+          msg: 'Дошли до числа ' + foundN + ' из ' + total + '. Попробуйте ещё раз — глаз привыкнет к шестерёнкам.'
+        });
+        resultActions(box, () => { body.innerHTML = ''; gears(body, ex, ctx); });
+        ctx.complete({ seconds: limit, found: foundN, total: total, errors: errors, valid: false, timeout: true }, ex, {});
+        return;
+      }
+
+      const valid = sec >= 1.5;
+      const box = resultBox(body, {
+        tone: valid ? 'win' : 'lose',
+        title: !valid ? 'Слишком быстро для честного прохода' : 'Все числа найдены',
+        nums: [
+          { v: foundN + ' / ' + total, l: 'найдено' },
+          { v: sec.toFixed(1) + ' с', l: 'время' },
+          { v: errors, l: 'ошибок' }
+        ],
+        msg: !valid
+          ? 'Результат не записан. Ищите глазами и не спешите.'
+          : 'Шестерёнки не помешали. На следующем уровне чисел больше и они быстрее.'
+      });
+      resultActions(box, () => { body.innerHTML = ''; gears(body, ex, ctx); }, (valid && ctx.next) ? ctx.next : null);
+      ctx.complete({ seconds: +sec.toFixed(1), found: foundN, total: total, errors: errors, valid: valid }, ex, {});
+    }
+
+    function startRound() {
+      if (started) return;
+      fit();
+      started = true;
+      next = 1; errors = 0;
+      A.wake.request();
+      angles = g.map(() => Math.random() * Math.PI * 2);
+      build();
+      nextEl.textContent = '1';
+      foundEl.textContent = '0 / ' + total;
+      errEl.textContent = '0';
+      startBtn.disabled = true;
+      stopBtn.disabled = false;
+      timeEl.classList.remove('danger');
+      msg.innerHTML = '';
+      t0 = performance.now();
+      draw(t0);
+      clearInterval(tick);
+      tick = every(() => {
+        const left = Math.max(0, limit - (performance.now() - t0) / 1000);
+        timeEl.textContent = fmtTime(left);
+        timeEl.classList.toggle('danger', left <= 5);
+        if (left <= 0 && started) finishAll(performance.now(), true);
+      }, 200);
+      raf = requestAnimationFrame(loop);
+    }
+
+    stopBtn.addEventListener('click', () => {
+      if (!started) return;
+      started = false;
+      A.wake.release();
+      clearInterval(tick);
+      if (raf) cancelAnimationFrame(raf);
+      raf = null;
+      stopBtn.disabled = true;
+      startBtn.disabled = false;
+      timeEl.classList.remove('danger');
+      msg.innerHTML = '<div class="callout"><b>Остановлено</b>Найдено ' + Math.min(total, next - 1) + ' из ' + total +
+        ' чисел за ' + fmtTime((performance.now() - t0) / 1000) + '. Нажмите «Старт», чтобы начать снова.</div>';
+    });
+
+    stage.addEventListener('pointerdown', (e) => {
+      if (!started) return;
+      const now = performance.now();
+      if (clickLock > now) return;
+      const r = stage.getBoundingClientRect();
+      const k = size / Math.max(1, r.width);
+      const x = (e.clientX - r.left) * k;
+      const y = (e.clientY - r.top) * (size / Math.max(1, r.height));
+      let best = null, bestD = 1e9;
+      for (let i = 0; i < nums.length; i++) {
+        const n = nums[i];
+        if (n.found) continue;
+        const dd = (n.px - x) * (n.px - x) + (n.py - y) * (n.py - y);
+        if (dd < bestD) { bestD = dd; best = n; }
+      }
+      const hitR = Math.max(15, size * 0.044);
+      if (!best || bestD > hitR * hitR) return;
+      clickLock = now + 130;
+      if (best.v === next) {
+        best.found = true;
+        next++;
+        nextEl.textContent = next > total ? '✓' : next;
+        foundEl.textContent = Math.min(total, next - 1) + ' / ' + total;
+        if (next > total) finishAll(now, false);
+      } else {
+        errors++;
+        errEl.textContent = errors;
+      }
+    });
+
+    // Отладочный доступ для автотестов (на игру не влияет).
+    stage._dbg = function () {
+      return {
+        nums: nums.map(n => ({ v: n.v, x: n.px, y: n.py, found: n.found })),
+        next: next, total: total, size: size, started: started, gears: g
+      };
+    };
+
+    startBtn.addEventListener('click', startRound);
+    // Поле показываем сразу; на старте оно перемешивается заново.
+    angles = g.map(() => Math.random() * Math.PI * 2);
+    fit();
+    build();
+    draw(performance.now());
+    msg.innerHTML = '<div class="callout"><b>Готовы?</b> Числа от 1 до ' + total +
+      ' на вращающихся шестерёнках. Нажмите «Старт» и собирайте их по порядку — следующее число красное.</div>';
+  }
+
+  /* ------------------------------- follow ----------------------------- */
+  /* «Жёлтый шарик»: запомните жёлтый шарик, затем все шарики (и цель тоже)
+     начинают менять цвет. Держите цель взглядом; после обратного отсчёта
+     нажмите на шарик, за которым следили. Идея из ролика «Тест тренажер
+     на удержание внимания». */
+  const FOLLOW_COLORS = ['#ff5b5b', '#4cd97a', '#49a8ff', '#b06bff', '#ffd24a', '#36d6c7', '#ff8a3d', '#ff6fd1'];
+
+  function follow(body, ex, ctx) {
+    const p = ex.params || {};
+    const ballsN = p.balls || 8;
+    const interval = p.interval || 1000;
+    const duration = p.countdown || p.targetSec || 15;
+    const showMs = p.show || 1400;
+
+    body.innerHTML =
+      '<div class="reader-controls">' +
+        '<button class="btn btn-primary" data-start>Старт</button>' +
+        '<button class="btn btn-ghost" data-stop disabled>Стоп</button>' +
+        '<div class="timer" data-timer>' + fmtTime(duration) + '</div>' +
+        '<span class="muted">Следите за жёлтым шариком — даже когда он начнёт менять цвет.</span>' +
+      '</div>' +
+      '<div class="follow-box">' +
+        '<canvas class="follow-canvas" data-stage aria-label="Шарики"></canvas>' +
+        '<div class="rings-meta">' +
+          '<span>Шариков: <b>' + ballsN + '</b></span>' +
+          '<span>Сейчас: <b data-phase>запомните цель</b></span>' +
+        '</div>' +
+      '</div>' +
+      '<div data-msg></div>';
+
+    const stage = body.querySelector('[data-stage]');
+    const c2 = stage.getContext('2d');
+    const startBtn = body.querySelector('[data-start]');
+    const stopBtn = body.querySelector('[data-stop]');
+    const timeEl = body.querySelector('[data-timer]');
+    const phaseEl = body.querySelector('[data-phase]');
+    const msg = body.querySelector('[data-msg]');
+
+    let size = 360, dpr = 1, phase = 'idle', t0 = 0, tick = null, raf = null;
+    let balls = [], targetIdx = -1, lastRecolor = 0, ballR = 16;
+
+    function fit() {
+      const w = Math.round(stage.clientWidth) || 360;
+      size = Math.max(240, Math.min(460, w));
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      stage.width = Math.round(size * dpr);
+      stage.height = Math.round(size * dpr);
+      c2.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function randColor(exceptYellow) {
+      const pal = exceptYellow ? FOLLOW_COLORS.filter(c => c !== '#ffd24a') : FOLLOW_COLORS;
+      return pal[(Math.random() * pal.length) | 0];
+    }
+
+    function buildField() {
+      // Чем больше шариков, тем они мельче — иначе 16 штук не расставить.
+      ballR = Math.max(9, size * 0.045 * Math.sqrt(10 / ballsN));
+      const cx = size / 2, cy = size / 2;
+      const R = size * 0.455 - ballR - 2;
+      const pos = [];
+      let tries = 0;
+      while (pos.length < ballsN && tries < 12000) {
+        tries++;
+        const a = Math.random() * Math.PI * 2;
+        const rr = Math.sqrt(Math.random()) * R;
+        const x = cx + rr * Math.cos(a), y = cy + rr * Math.sin(a);
+        if (pos.every(q => (q.x - x) * (q.x - x) + (q.y - y) * (q.y - y) > (ballR * 2.15) * (ballR * 2.15))) {
+          pos.push({ x: x, y: y });
+        }
+      }
+      balls = pos.map(q => ({ x: q.x, y: q.y, color: randColor(true) }));
+      if (!balls.length) balls = [{ x: cx, y: cy, color: '#ffd24a' }];
+      targetIdx = (Math.random() * balls.length) | 0;
+      balls[targetIdx].color = '#ffd24a';
+    }
+
+    function draw(now) {
+      c2.clearRect(0, 0, size, size);
+      c2.beginPath();
+      c2.arc(size / 2, size / 2, size * 0.465, 0, Math.PI * 2);
+      c2.strokeStyle = 'rgba(244,247,252,.35)';
+      c2.lineWidth = Math.max(1.5, size * 0.005);
+      c2.stroke();
+      const highlight = phase === 'idle' || phase === 'show';
+      balls.forEach((b, i) => {
+        const isT = i === targetIdx;
+        c2.save();
+        if (highlight && isT) { c2.shadowColor = '#ffd24a'; c2.shadowBlur = size * 0.06; }
+        else { c2.shadowColor = b.color; c2.shadowBlur = size * 0.015; }
+        c2.beginPath();
+        c2.arc(b.x, b.y, ballR, 0, Math.PI * 2);
+        c2.fillStyle = b.color;
+        c2.fill();
+        c2.restore();
+        if (highlight && isT) {
+          const pulse = 0.5 + 0.5 * Math.sin(now / 170);
+          c2.beginPath();
+          c2.arc(b.x, b.y, ballR + 6 + pulse * 5, 0, Math.PI * 2);
+          c2.strokeStyle = 'rgba(255,210,74,.9)';
+          c2.lineWidth = 2;
+          c2.stroke();
+        }
+      });
+    }
+
+    function loop(now) {
+      if (phase !== 'show' && phase !== 'track' && phase !== 'idle') { raf = null; return; }
+      if (!body.isConnected) { phase = 'idle'; raf = null; return; }
+      draw(now);
+      raf = requestAnimationFrame(loop);
+    }
+
+    function stopLoop() {
+      if (raf) cancelAnimationFrame(raf);
+      raf = null;
+    }
+
+    function setPhase(ph) {
+      phase = ph;
+      phaseEl.textContent = ph === 'idle' ? 'запомните цель'
+        : ph === 'show' ? 'запоминайте жёлтый'
+        : ph === 'track' ? 'держите взглядом'
+        : ph === 'answer' ? 'нажмите на шарик'
+        : 'готово';
+    }
+
+    function finishRound(ok) {
+      stopLoop();
+      clearInterval(tick);
+      tick = null;
+      A.wake.release();
+      startBtn.disabled = true;
+      stopBtn.disabled = true;
+      timeEl.classList.remove('danger');
+      setPhase('done');
+      const box = resultBox(body, {
+        tone: ok ? 'win' : 'lose',
+        title: ok ? 'Шарик найден!' : 'Не тот шарик',
+        nums: [
+          { v: balls.length, l: 'шариков' },
+          { v: duration + ' с', l: 'следили' },
+          { v: ok ? 'точно' : 'мимо', l: 'ответ' }
+        ],
+        msg: ok
+          ? 'Взгляд держался за целью — это и есть устойчивое внимание.'
+          : 'Шарик менял цвет и ускользнул. Попробуйте ещё раз, не отводя глаз от цели.'
+      });
+      resultActions(box, () => { body.innerHTML = ''; follow(body, ex, ctx); }, (ok && ctx.next) ? ctx.next : null);
+      ctx.complete({ seconds: duration, found: ok ? 1 : 0, total: 1, errors: ok ? 0 : 1, valid: true }, ex, {});
+    }
+
+    function enterAnswer(now) {
+      setPhase('answer');
+      phase = 'answer';
+      clearInterval(tick);
+      tick = null;
+      stopLoop();
+      // Цвета гасим: ответ — по памяти о месте, а не по цвету.
+      balls.forEach(b => { b.color = '#5a6472'; });
+      draw(now);
+      timeEl.textContent = '00:00';
+      msg.innerHTML = '<div class="callout"><b>Время вышло!</b> Где был жёлтый шарик? Нажмите на тот шарик, за которым следили.</div>';
+    }
+
+    function startRound() {
+      if (phase === 'show' || phase === 'track' || phase === 'answer') return;
+      fit();
+      buildField();
+      setPhase('show');
+      A.wake.request();
+      startBtn.disabled = true;
+      stopBtn.disabled = false;
+      timeEl.classList.remove('danger');
+      msg.innerHTML = '';
+      lastRecolor = 0;
+      t0 = performance.now();
+      draw(t0);
+      stopLoop();
+      raf = requestAnimationFrame(loop);
+      clearInterval(tick);
+      tick = every(() => {
+        if (phase !== 'show' && phase !== 'track') return;
+        const elapsed = (performance.now() - t0) / 1000;
+        const left = Math.max(0, duration - elapsed);
+        timeEl.textContent = fmtTime(left);
+        timeEl.classList.toggle('danger', left <= 5);
+        if (phase === 'show' && elapsed * 1000 >= showMs) { setPhase('track'); lastRecolor = elapsed; }
+        if (phase === 'track' && elapsed - lastRecolor >= interval / 1000) {
+          lastRecolor = elapsed;
+          balls.forEach(b => { b.color = randColor(false); });
+        }
+        if (left <= 0) enterAnswer(performance.now());
+      }, 100);
+    }
+
+    stopBtn.addEventListener('click', () => {
+      if (phase !== 'show' && phase !== 'track') return;
+      stopLoop();
+      clearInterval(tick);
+      tick = null;
+      A.wake.release();
+      setPhase('idle');
+      stopBtn.disabled = true;
+      startBtn.disabled = false;
+      timeEl.classList.remove('danger');
+      timeEl.textContent = fmtTime(duration);
+      msg.innerHTML = '<div class="callout"><b>Остановлено</b>Нажмите «Старт», чтобы попробовать снова.</div>';
+      balls.forEach((b, i) => { b.color = i === targetIdx ? '#ffd24a' : randColor(true); });
+      draw(performance.now());
+    });
+
+    stage.addEventListener('pointerdown', (e) => {
+      if (phase !== 'answer') return;
+      const r = stage.getBoundingClientRect();
+      const k = size / Math.max(1, r.width);
+      const x = (e.clientX - r.left) * k;
+      const y = (e.clientY - r.top) * (size / Math.max(1, r.height));
+      let best = -1, bestD = 1e9;
+      for (let i = 0; i < balls.length; i++) {
+        const b = balls[i];
+        const dd = (b.x - x) * (b.x - x) + (b.y - y) * (b.y - y);
+        if (dd < bestD) { bestD = dd; best = i; }
+      }
+      const hitR = ballR + Math.max(10, size * 0.02);
+      if (best < 0 || bestD > hitR * hitR) return;
+      finishRound(best === targetIdx);
+    });
+
+    // Отладочный доступ для автотестов (на игру не влияет).
+    stage._dbg = function () {
+      return {
+        balls: balls.map(b => ({ x: b.x, y: b.y, color: b.color })),
+        target: targetIdx, size: size, phase: phase, ballR: ballR
+      };
+    };
+
+    startBtn.addEventListener('click', startRound);
+    // Показываем поле сразу: цель подсвечена, пока не нажали «Старт».
+    setPhase('idle');
+    fit();
+    buildField();
+    draw(performance.now());
+    msg.innerHTML = '<div class="callout"><b>Готовы?</b> Запомните жёлтый шарик. ' +
+      'Потом все шарики начнут менять цвет — не теряйте цель взглядом.</div>';
+  }
+
+  /* ------------------------------- rush ------------------------------- */
+  /* «Скоростной разгон»: слова мелькают в центре, темп растёт от 250 до
+     750 сл/мин (ролик «На какой скорости ты сломаешься?»). Не успеваете —
+     жмите «Сбился»: покажем скорость, на которой сошли. Дочитали до конца —
+     отвечаете на вопросы о тексте. Таймер — обратный отсчёт остатка. */
+  function rush(body, ex, ctx) {
+    const p = ex.params || {};
+    const txt = { text: p.text || ((A.COURSE.texts[p.textKey] || {}).text || ''), title: p.title || 'Текст' };
+    const startWpm = p.startWpm || 250;
+    const endWpm = p.endWpm || 750;
+    const flat = String(txt.text).split(/\n+/).filter(Boolean)
+      .reduce((acc, par) => acc.concat(par.trim().split(/\s+/)), []);
+    const total = flat.length;
+    const speedAt = (i) => {
+      if (total <= 1) return startWpm;
+      return startWpm + (endWpm - startWpm) * (i / (total - 1));
+    };
+    const cum = [0];
+    for (let i = 0; i < total; i++) cum.push(cum[i] + 60000 / Math.max(60, speedAt(i)));
+    const totalMs = cum[total];
+
+    body.innerHTML =
+      '<div class="reader-controls">' +
+        '<button class="btn btn-primary" data-start>Старт</button>' +
+        '<button class="btn btn-ghost" data-pause disabled>Пауза</button>' +
+        '<button class="btn btn-ghost" data-lost disabled title="Не успеваю читать">Сбился</button>' +
+        '<button class="btn btn-ghost btn-sm" data-restart>Заново</button>' +
+        '<div class="timer" data-timer>' + fmtTime(totalMs / 1000) + '</div>' +
+        '<span class="muted" data-rate>Темп: ' + startWpm + ' → ' + endWpm + ' сл/мин</span>' +
+      '</div>' +
+      '<div class="bar" style="height:6px;margin:0 0 14px"><i data-progress style="width:0"></i></div>' +
+      '<div class="rsvp-stage" data-stage><small>Нажмите «Старт»</small></div>' +
+      '<div data-q></div>';
+
+    const stage = body.querySelector('[data-stage]');
+    const timerEl = body.querySelector('[data-timer]');
+    const rateEl = body.querySelector('[data-rate]');
+    const startBtn = body.querySelector('[data-start]');
+    const pauseBtn = body.querySelector('[data-pause]');
+    const lostBtn = body.querySelector('[data-lost]');
+    const progEl = body.querySelector('[data-progress]');
+    const qhost = body.querySelector('[data-q]');
+    const restartBtn = body.querySelector('[data-restart]');
+
+    let ptr = 0, running = false, done = false, startedAt = 0, stepper = null;
+
+    function paint() {
+      const w = flat[ptr] || '';
+      stage.innerHTML = '<div>' + esc(w) + '</div><small>' + Math.round(ptr / Math.max(1, total) * 100) + '%</small>';
+      if (progEl) progEl.style.width = Math.min(100, ptr / Math.max(1, total) * 100) + '%';
+      if (rateEl) rateEl.textContent = 'Темп: ' + startWpm + ' → ' + endWpm + ' сл/мин · сейчас ' + Math.round(speedAt(ptr)) + ' сл/мин';
+      timerEl.textContent = fmtTime(Math.max(0, (totalMs - cum[ptr]) / 1000));
+    }
+
+    function schedule() {
+      clearInterval(stepper);
+      const ms = 60000 / Math.max(60, speedAt(ptr));
+      stepper = setInterval(step, ms);
+      timers.push(stepper);
+    }
+
+    function step() {
+      if (!running || done) return;
+      ptr++;
+      if (ptr >= total) { finish(); return; }
+      paint();
+      schedule();
+    }
+
+    function start() {
+      if (done || running) return;
+      running = true;
+      startedAt = performance.now();
+      A.wake.request();
+      startBtn.disabled = true;
+      pauseBtn.disabled = false;
+      lostBtn.disabled = false;
+      pauseBtn.textContent = 'Пауза';
+      pauseBtn.dataset.resume = '';
+      paint();
+      schedule();
+    }
+
+    function stopAllTimers() {
+      clearInterval(stepper);
+      stepper = null;
+    }
+
+    function loseTrack() {
+      if (done) return;
+      done = true;
+      running = false;
+      stopAllTimers();
+      A.wake.release();
+      startBtn.disabled = true;
+      pauseBtn.disabled = true;
+      lostBtn.disabled = true;
+      const seconds = Math.max(0.1, (performance.now() - startedAt) / 1000);
+      const wpmNow = Math.round(speedAt(Math.min(total - 1, ptr)));
+      timerEl.textContent = '00:00';
+      stage.innerHTML = '<small>Сбились на ' + wpmNow + ' сл/мин</small>';
+      const box = resultBox(body, {
+        tone: 'lose',
+        title: 'Сбились на ' + wpmNow + ' сл/мин',
+        nums: [
+          { v: wpmNow, l: 'скорость' },
+          { v: Math.round((ptr + 1) / Math.max(1, total) * 100) + '%', l: 'прочитано' },
+          { v: fmtTime(seconds), l: 'время' }
+        ],
+        msg: 'Это нормальная граница: сейчас она такая, через неделю сдвинется. Попробуйте ещё раз — дочитайте с пониманием.'
+      });
+      resultActions(box, () => { body.innerHTML = ''; rush(body, ex, ctx); });
+      ctx.complete({ wpm: wpmNow, comp: 0, eff: 0, lost: true, seconds: Math.round(seconds) }, ex, {});
+    }
+
+    function finish() {
+      if (done) return;
+      done = true;
+      running = false;
+      stopAllTimers();
+      A.wake.release();
+      startBtn.disabled = true;
+      pauseBtn.disabled = true;
+      lostBtn.disabled = true;
+      timerEl.textContent = fmtTime(0);
+      if (progEl) progEl.style.width = '100%';
+      const seconds = Math.max(0.1, (performance.now() - startedAt) / 1000);
+      stage.innerHTML = '<small>Готово. Ответьте на вопросы.</small>';
+      askQuestions(qhost, p.questions || [], (res) => {
+        const qs = p.questions || [];
+        const comp = qs.length ? pct(res.score, res.total) : 100;
+        const box = resultBox(body, {
+          tone: comp >= 60 ? 'win' : 'lose',
+          title: comp >= 60 ? 'Разгон пройден' : 'Понимание не удержалось',
+          nums: [
+            { v: endWpm, l: 'финишная скорость' },
+            { v: comp + '%', l: 'понимание' },
+            { v: fmtTime(seconds), l: 'время' }
+          ],
+          msg: comp >= 60
+            ? 'Дошли до ' + endWpm + ' сл/мин и поняли текст — это и есть рабочий темп.'
+            : 'На такой скорости слова обгоняют смысл. Попробуйте ещё раз; если снова не выходит — вернитесь к чтению на время.'
+        });
+        resultActions(box, () => { body.innerHTML = ''; rush(body, ex, ctx); }, (comp >= 60 && ctx.next) ? ctx.next : null);
+        ctx.complete({ wpm: endWpm, comp: comp, eff: Math.round(endWpm * comp / 100), seconds: Math.round(seconds) }, ex, {});
+      });
+    }
+
+    startBtn.addEventListener('click', start);
+    pauseBtn.addEventListener('click', () => {
+      if (done) return;
+      if (pauseBtn.dataset.resume) {
+        pauseBtn.dataset.resume = '';
+        pauseBtn.textContent = 'Пауза';
+        running = true;
+        A.wake.request();
+        schedule();
+      } else {
+        running = false;
+        pauseBtn.dataset.resume = '1';
+        pauseBtn.textContent = 'Продолжить';
+        stopAllTimers();
+        A.wake.release();
+      }
+    });
+    lostBtn.addEventListener('click', loseTrack);
+    restartBtn.addEventListener('click', () => {
+      stopAllTimers();
+      A.wake.release();
+      body.innerHTML = '';
+      rush(body, ex, ctx);
+    });
+  }
+
   /* ------------------------------- wedge ------------------------------ */
   function wedge(body, ex, ctx) {
     const p = ex.params;
@@ -2278,7 +2981,8 @@
   }
 
   window.Train = {
-    measure, reader, timedread, mask, odd, order, tally, schulte, rings, dots, wedge, scan, recall, flexmatch, checklist, reflection,
+    measure, reader, timedread, mask, odd, order, tally, schulte, rings, dots, gears, follow, rush,
+    wedge, scan, recall, flexmatch, checklist, reflection,
     askQuestions, stopAll, resultBox, textParas
   };
 })();

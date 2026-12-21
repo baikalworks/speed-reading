@@ -7,7 +7,8 @@
   const view = $('#view');
 
   const TYPE_LABEL = {
-    measure: 'Замер', reader: 'Тренажёр', schulte: 'Внимание', rings: 'Кольца', dots: 'Точки', wedge: 'Поле зрения',
+    measure: 'Замер', reader: 'Тренажёр', schulte: 'Внимание', rings: 'Кольца', dots: 'Точки',
+    gears: 'Шестерёнки', follow: 'Внимание', rush: 'Чтение', wedge: 'Поле зрения',
     scan: 'Поиск', recall: 'Память', flexmatch: 'Решение', checklist: 'Чек-лист', reflection: 'Дневник'
   };
 
@@ -16,6 +17,9 @@
     reader: '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/>',
     schulte: '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M9 3.5v17M15 3.5v17M3.5 9h17M3.5 15h17"/>',
     dots: '<circle cx="12" cy="12" r="8.6"/><circle cx="12" cy="3.4" r="1.7" fill="currentColor" stroke="none"/><path d="M6.5 16.5a6 6 0 0 0 11 0"/>',
+    gears: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/>',
+    follow: '<circle cx="12" cy="12" r="9"/><circle cx="15.5" cy="9.5" r="2.4" fill="currentColor" stroke="none"/><circle cx="8" cy="15" r="1.6" fill="currentColor" stroke="none"/>',
+    rush: '<path d="M13 2.5L5.5 13h5l-1.5 8.5L18 10.5h-5l0-8z"/>',
     wedge: '<path d="M3 19h18M6 15h12M8.5 11h7M11 7h2"/>',
     scan: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
     recall: '<path d="M9.5 4.5a4 4 0 0 0-4 4c0 1 .4 1.9 1 2.6-.6.7-1 1.6-1 2.9a4 4 0 0 0 4 4h.8V4.5z"/><path d="M14.5 4.5a4 4 0 0 1 4 4c0 1-.4 1.9-1 2.6.6.7 1 1.6 1 2.9a4 4 0 0 1-4 4h-.8V4.5z"/>',
@@ -926,6 +930,22 @@
     trainAccel: false
   });
 
+  /* Уровень «Шестерёнок»: три шестерёнки (бирюзовая/розовая/жёлтая) как в ролике. */
+  function gearsLevel(name, total, counts, periods, base, xp) {
+    const colors = ['#3fd6c0', '#e356cf', '#f2c84b'];
+    const geom = [[30, 57, 30, 1], [72, 26, 24, -1], [74, 70, 19, 1]];
+    return {
+      name: name, type: 'gears', xp: xp, base: base,
+      params: {
+        total: total,
+        gears: counts.map((c, i) => ({
+          count: c, x: geom[i][0], y: geom[i][1], r: geom[i][2],
+          dir: geom[i][3], color: colors[i], period: periods[i]
+        }))
+      }
+    };
+  }
+
   function trainTracks() {
     const qA = C.lessons[0].exercises[0].params.questions;
     return [
@@ -992,13 +1012,37 @@
           { name: '5×5 · 4', type: 'dots', xp: 20, base: 50, params: { grid: 5, targets: 4, period: 3.0, orbit: 6, vary: 0.15 } },
           { name: '6×6 · 5', type: 'dots', xp: 25, base: 60, params: { grid: 6, targets: 5, period: 2.4, orbit: 5, vary: 0.25 } },
           { name: '7×7 · вихрь', type: 'dots', xp: 30, base: 70, params: { grid: 7, targets: 6, period: 1.7, orbit: 4, vary: 0.35 } }
+        ] },
+      { id: 'gears', title: 'Шестерёнки', icon: 'gears',
+        desc: 'Числа на вращающихся шестерёнках. Нажимайте по порядку — следующее число красное.',
+        levels: [
+          gearsLevel('1–12', 12, [6, 4, 2], [30, 26, 22], 30, 15),
+          gearsLevel('1–18', 18, [8, 6, 4], [26, 22, 18], 35, 20),
+          gearsLevel('1–24', 24, [10, 8, 6], [22, 18, 14], 40, 25),
+          gearsLevel('1–30', 30, [12, 10, 8], [18, 15, 12], 40, 30)
+        ] },
+      { id: 'follow', title: 'Жёлтый шарик', icon: 'follow',
+        desc: 'Запомните жёлтый шарик. Потом все шарики начнут менять цвет — держите цель взглядом и найдите её в конце.',
+        levels: [
+          { name: '8 шариков', type: 'follow', xp: 15, base: 12, params: { balls: 8, interval: 1000 } },
+          { name: '10 шариков', type: 'follow', xp: 20, base: 16, params: { balls: 10, interval: 800 } },
+          { name: '12 шариков', type: 'follow', xp: 25, base: 20, params: { balls: 12, interval: 650 } },
+          { name: '16 шариков', type: 'follow', xp: 30, base: 24, params: { balls: 16, interval: 500 } }
+        ] },
+      { id: 'rush', title: 'Скоростной разгон', icon: 'rush',
+        desc: 'Слова мелькают в центре, темп растёт от 250 до 750 сл/мин. Не успеваете — жмите «Сбился»; дочитали — ответьте на вопросы.',
+        levels: [
+          { name: '250→400', type: 'rush', xp: 15, base: 250, params: { startWpm: 250, endWpm: 400 } },
+          { name: '250→500', type: 'rush', xp: 20, base: 250, params: { startWpm: 250, endWpm: 500 } },
+          { name: '250→600', type: 'rush', xp: 25, base: 250, params: { startWpm: 250, endWpm: 600 } },
+          { name: '250→750', type: 'rush', xp: 30, base: 250, params: { startWpm: 250, endWpm: 750 } }
         ] }
     ];
   }
 
   function trainEff(spec, track) {
     const boost = A.state.trainBoost[track.id] || 1;
-    if (spec.type === 'rsvp' || spec.type === 'reader') return Math.round(spec.base / boost);
+    if (spec.type === 'rsvp' || spec.type === 'reader' || spec.type === 'rush') return Math.round(spec.base / boost);
     return Math.max(8, Math.round(spec.base * boost));
   }
 
@@ -1037,11 +1081,24 @@
       period: spec.params.period || 3, orbit: spec.params.orbit || 6,
       vary: spec.params.vary || 0, targetSec: eff, countdown: eff
     };
+    if (spec.type === 'gears') return {
+      total: spec.params.total || 30, gears: spec.params.gears, targetSec: eff, countdown: eff
+    };
+    if (spec.type === 'follow') return {
+      balls: spec.params.balls || 8, interval: spec.params.interval || 1000,
+      targetSec: eff, countdown: eff
+    };
     if (spec.type === 'wedge') return { rows: spec.params.rows, limit: eff, targetSec: eff };
     const base = t.text ? { text: t.text, title: t.title } : { textKey: t.textKey };
     const qs = t.text ? [] : questionsFor(t.textKey);
     if (spec.type === 'timedread') return Object.assign(base, { seconds: eff, questions: qs });
     if (spec.type === 'reader') return Object.assign(base, { mode: 'pacer', chunk: 4, wpm: eff, questions: qs });
+    if (spec.type === 'rush') return Object.assign(base, {
+      mode: 'rush',
+      startWpm: eff,
+      endWpm: Math.round(spec.params.endWpm * eff / (spec.params.startWpm || 250)),
+      questions: qs
+    });
     return Object.assign(base, { mode: 'rsvp', wpm: eff, questions: qs });
   }
 
@@ -1109,7 +1166,7 @@
     // только сложнее — это была ошибка направления.
     const slowKey = track.id + ':' + level;
     const slow = (A.state.trainSlow && A.state.trainSlow[slowKey]) || 1;
-    const timeBased = spec.type === 'schulte' || spec.type === 'wedge' || spec.type === 'rings' || spec.type === 'timedread';
+    const timeBased = spec.type === 'schulte' || spec.type === 'wedge' || spec.type === 'rings' || spec.type === 'timedread' || spec.type === 'gears';
     const eff = Math.round(trainEff(spec, track) * (timeBased ? 1 / slow : slow));
     const custom = (A.state.useCustom && (A.state.customText || '').trim().length > 100)
       ? A.state.customText.trim() : '';
@@ -1158,9 +1215,11 @@
         if (spec.type === 'schulte') pass = r.valid !== false && r.seconds <= eff;
         else if (spec.type === 'rings') pass = r.valid !== false && r.found === (spec.params.total || 40);
         else if (spec.type === 'dots') pass = r.valid !== false && r.found === (spec.params.targets || 3);
+        else if (spec.type === 'gears') pass = r.valid !== false && r.found === (spec.params.total || 30);
+        else if (spec.type === 'follow') pass = r.found === 1;
         else if (spec.type === 'wedge') pass = !!r.pass;
         else if (spec.type === 'timedread') pass = !!r.pass;
-        else if (spec.type === 'rsvp' || spec.type === 'reader') {
+        else if (spec.type === 'rsvp' || spec.type === 'reader' || spec.type === 'rush') {
           // Для RSVP и блоков раньше стояло pass = true — уровень засчитывался
           // всегда, даже при нулевом понимании. Теперь нужен результат по вопросам.
           pass = (r.comp == null) ? true : r.comp >= 60;
