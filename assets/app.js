@@ -7,7 +7,7 @@
   const view = $('#view');
 
   const TYPE_LABEL = {
-    measure: 'Замер', reader: 'Тренажёр', schulte: 'Внимание', rings: 'Кольца', wedge: 'Поле зрения',
+    measure: 'Замер', reader: 'Тренажёр', schulte: 'Внимание', rings: 'Кольца', dots: 'Точки', wedge: 'Поле зрения',
     scan: 'Поиск', recall: 'Память', flexmatch: 'Решение', checklist: 'Чек-лист', reflection: 'Дневник'
   };
 
@@ -15,6 +15,7 @@
     measure: '<path d="M12 20a8 8 0 1 1 8-8"/><path d="M12 12l4-4"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/>',
     reader: '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/>',
     schulte: '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M9 3.5v17M15 3.5v17M3.5 9h17M3.5 15h17"/>',
+    dots: '<circle cx="12" cy="12" r="8.6"/><circle cx="12" cy="3.4" r="1.7" fill="currentColor" stroke="none"/><path d="M6.5 16.5a6 6 0 0 0 11 0"/>',
     wedge: '<path d="M3 19h18M6 15h12M8.5 11h7M11 7h2"/>',
     scan: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
     recall: '<path d="M9.5 4.5a4 4 0 0 0-4 4c0 1 .4 1.9 1 2.6-.6.7-1 1.6-1 2.9a4 4 0 0 0 4 4h.8V4.5z"/><path d="M14.5 4.5a4 4 0 0 1 4 4c0 1-.4 1.9-1 2.6.6.7 1 1.6 1 2.9a4 4 0 0 1-4 4h-.8V4.5z"/>',
@@ -983,6 +984,14 @@
             rings: [{ count: 6, period: 30, dir: 1 }, { count: 10, period: 38, dir: -1 }, { count: 12, period: 46, dir: 1 }, { count: 12, period: 54, dir: -1 }], dirEvery: 10 } },
           { name: '1–40 · вихрь', type: 'rings', xp: 30, base: 75, params: { total: 40,
             rings: [{ count: 6, period: 18, dir: 1 }, { count: 10, period: 22, dir: -1 }, { count: 12, period: 26, dir: 1 }, { count: 12, period: 30, dir: -1 }], dirEvery: 6 } }
+        ] },
+      { id: 'dots', title: 'Крутящиеся точки', icon: 'dots',
+        desc: 'Все точки бегут по кругу в одну сторону, одна — в другую. Найдите одиночку.',
+        levels: [
+          { name: '4×4 · 3', type: 'dots', xp: 15, base: 40, params: { grid: 4, targets: 3, period: 3.6, orbit: 7, vary: 0 } },
+          { name: '5×5 · 4', type: 'dots', xp: 20, base: 50, params: { grid: 5, targets: 4, period: 3.0, orbit: 6, vary: 0.15 } },
+          { name: '6×6 · 5', type: 'dots', xp: 25, base: 60, params: { grid: 6, targets: 5, period: 2.4, orbit: 5, vary: 0.25 } },
+          { name: '7×7 · вихрь', type: 'dots', xp: 30, base: 70, params: { grid: 7, targets: 6, period: 1.7, orbit: 4, vary: 0.35 } }
         ] }
     ];
   }
@@ -1022,6 +1031,11 @@
     if (spec.type === 'rings') return {
       total: spec.params.total || 40, rings: spec.params.rings,
       dirEvery: spec.params.dirEvery || 0, targetSec: eff, countdown: eff
+    };
+    if (spec.type === 'dots') return {
+      grid: spec.params.grid || 5, targets: spec.params.targets || 3,
+      period: spec.params.period || 3, orbit: spec.params.orbit || 6,
+      vary: spec.params.vary || 0, targetSec: eff, countdown: eff
     };
     if (spec.type === 'wedge') return { rows: spec.params.rows, limit: eff, targetSec: eff };
     const base = t.text ? { text: t.text, title: t.title } : { textKey: t.textKey };
@@ -1143,6 +1157,7 @@
         let pass = false;
         if (spec.type === 'schulte') pass = r.valid !== false && r.seconds <= eff;
         else if (spec.type === 'rings') pass = r.valid !== false && r.found === (spec.params.total || 40);
+        else if (spec.type === 'dots') pass = r.valid !== false && r.found === (spec.params.targets || 3);
         else if (spec.type === 'wedge') pass = !!r.pass;
         else if (spec.type === 'timedread') pass = !!r.pass;
         else if (spec.type === 'rsvp' || spec.type === 'reader') {
@@ -1365,6 +1380,14 @@
             rings: [{ count: 4, period: 30, dir: 1 }, { count: 6, period: 36, dir: -1 }, { count: 10, period: 42, dir: 1 }], dirEvery: 12 } },
           { name: '1–24', type: 'rings', xp: 10, base: 45, params: { total: 24,
             rings: [{ count: 6, period: 24, dir: 1 }, { count: 8, period: 28, dir: -1 }, { count: 10, period: 32, dir: 1 }], dirEvery: 8 } }
+        ] },
+      { id: 'k_dots', title: 'Точки', emoji: '🎯', icon: 'dots',
+        desc: 'Все точки бегут в одну сторону, одна — наоборот. Найди её!',
+        levels: [
+          { name: '3×3', type: 'dots', xp: 5, base: 24, params: { grid: 3, targets: 2, period: 4.0, orbit: 8, vary: 0 } },
+          { name: '4×4', type: 'dots', xp: 5, base: 28, params: { grid: 4, targets: 3, period: 3.4, orbit: 7, vary: 0 } },
+          { name: '5×5', type: 'dots', xp: 10, base: 32, params: { grid: 5, targets: 3, period: 2.8, orbit: 6, vary: 0.1 } },
+          { name: '6×6', type: 'dots', xp: 10, base: 36, params: { grid: 6, targets: 4, period: 2.2, orbit: 5, vary: 0.2 } }
         ] }
     ];
   }

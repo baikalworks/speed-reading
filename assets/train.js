@@ -1661,6 +1661,254 @@
       ' кружатся на кольцах. Нажмите «Старт» и собирайте их по порядку.</div>';
   }
 
+  /* ------------------------------- dots ------------------------------- */
+  /* «Крутящиеся точки»: каждая точка бегает по маленькой окружности
+     вокруг своего места. Все — в одну сторону, одна — в другую. Надо
+     найти одиночку. Идея из ролика «Найди точку, которая крутится в
+     другую сторону». С каждым уровнем поле гуще, точки быстрее и
+     мельче, а времени — меньше по обратному отсчёту. */
+  function dots(body, ex, ctx) {
+    const p = ex.params || {};
+    const gridN = p.grid || 5;
+    const targets = p.targets || 3;
+    const period = p.period || 3;
+    const orbit = p.orbit || 6;
+    const vary = p.vary || 0;
+    const limit = p.countdown || p.targetSec || 60;
+
+    body.innerHTML =
+      '<div class="reader-controls">' +
+        '<button class="btn btn-primary" data-start>Старт</button>' +
+        '<button class="btn btn-ghost" data-stop disabled>Стоп</button>' +
+        '<div class="timer" data-timer>' + fmtTime(limit) + '</div>' +
+        '<span class="muted">Найдите точку, которая крутится в другую сторону. Осталось: <b data-left>' + targets + '</b></span>' +
+      '</div>' +
+      '<div class="dots-box">' +
+        '<canvas class="dots-canvas" data-stage aria-label="Поле точек"></canvas>' +
+        '<div class="rings-meta">' +
+          '<span>Найдено: <b data-found>0 / ' + targets + '</b></span>' +
+          '<span>Ошибок: <b data-err>0</b></span>' +
+        '</div>' +
+      '</div>' +
+      '<div data-msg></div>';
+
+    const stage = body.querySelector('[data-stage]');
+    const c2 = stage.getContext('2d');
+    const startBtn = body.querySelector('[data-start]');
+    const stopBtn = body.querySelector('[data-stop]');
+    const timeEl = body.querySelector('[data-timer]');
+    const leftEl = body.querySelector('[data-left]');
+    const foundEl = body.querySelector('[data-found]');
+    const errEl = body.querySelector('[data-err]');
+    const msg = body.querySelector('[data-msg]');
+
+    let size = 360, dpr = 1, started = false, t0 = 0, tick = null, raf = null;
+    let found = 0, errors = 0, dotsArr = [], oddIdx = -1, oddFlashAt = 0, nextRoundAt = 0;
+    let clickLock = 0;
+
+    function fit() {
+      const w = Math.round(stage.clientWidth) || 360;
+      size = Math.max(240, Math.min(460, w));
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      stage.width = Math.round(size * dpr);
+      stage.height = Math.round(size * dpr);
+      c2.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function buildField() {
+      const n = gridN;
+      const pad = Math.max(22, size * 0.09);
+      const step = (size - pad * 2) / Math.max(1, n - 1);
+      dotsArr = [];
+      for (let r = 0; r < n; r++) {
+        for (let c = 0; c < n; c++) {
+          dotsArr.push({
+            x: pad + c * step + (Math.random() - 0.5) * step * 0.22,
+            y: pad + r * step + (Math.random() - 0.5) * step * 0.22,
+            phase: Math.random() * Math.PI * 2,
+            dir: 1,
+            period: period * (1 + (Math.random() - 0.5) * vary),
+            px: 0, py: 0
+          });
+        }
+      }
+      oddIdx = (Math.random() * dotsArr.length) | 0;
+      dotsArr[oddIdx].dir = -1;
+      oddFlashAt = 0;
+      nextRoundAt = 0;
+    }
+
+    function draw(now) {
+      const t = started ? Math.max(0, (now - t0) / 1000) : 0;
+      c2.clearRect(0, 0, size, size);
+      const dotR = Math.max(2.4, size * 0.0078);
+      for (let i = 0; i < dotsArr.length; i++) {
+        const d = dotsArr[i];
+        const a = d.phase + d.dir * 2 * Math.PI * t / Math.max(0.5, d.period);
+        d.px = d.x + orbit * Math.cos(a);
+        d.py = d.y + orbit * Math.sin(a);
+        c2.beginPath();
+        c2.arc(d.px, d.py, dotR, 0, Math.PI * 2);
+        c2.fillStyle = (i === oddIdx && oddFlashAt) ? '#7fe0b0' : 'rgba(244,247,252,0.92)';
+        c2.fill();
+      }
+      if (oddFlashAt) {
+        const k = Math.max(0, 1 - (now - oddFlashAt) / 380);
+        if (k > 0) {
+          const d = dotsArr[oddIdx];
+          c2.beginPath();
+          c2.arc(d.px, d.py, dotR + (1 - k) * 18 + 4, 0, Math.PI * 2);
+          c2.strokeStyle = 'rgba(127,224,176,' + (0.9 * k) + ')';
+          c2.lineWidth = 2.5;
+          c2.stroke();
+        } else {
+          oddFlashAt = 0;
+        }
+      }
+    }
+
+    function loop(now) {
+      if (!started) { raf = null; return; }
+      if (!body.isConnected) { started = false; raf = null; return; }
+      draw(now);
+      if (nextRoundAt && now >= nextRoundAt) {
+        nextRoundAt = 0;
+        if (found < targets) buildField();
+      }
+      if (started) raf = requestAnimationFrame(loop);
+    }
+
+    function finishAll(sec, timeout) {
+      started = false;
+      A.wake.release();
+      clearInterval(tick);
+      if (raf) cancelAnimationFrame(raf);
+      raf = null;
+      startBtn.disabled = true;
+      stopBtn.disabled = true;
+      timeEl.classList.remove('danger');
+      timeEl.textContent = timeout ? '00:00' : fmtTime(Math.max(0, limit - sec));
+
+      if (timeout) {
+        const box = resultBox(body, {
+          tone: 'lose',
+          title: 'Время вышло',
+          nums: [
+            { v: found + ' / ' + targets, l: 'найдено' },
+            { v: errors, l: 'ошибок' }
+          ],
+          msg: 'Успели найти ' + found + ' из ' + targets + '. Попробуйте ещё раз — глаз уже привык к полю.'
+        });
+        resultActions(box, () => { body.innerHTML = ''; dots(body, ex, ctx); });
+        ctx.complete({ seconds: limit, found: found, total: targets, errors: errors, valid: false, timeout: true }, ex, {});
+        return;
+      }
+
+      const valid = sec >= 1.5;
+      const box = resultBox(body, {
+        tone: valid ? 'win' : 'lose',
+        title: !valid ? 'Слишком быстро для честного прохода' : 'Все точки найдены',
+        nums: [
+          { v: found + ' / ' + targets, l: 'найдено' },
+          { v: sec.toFixed(1) + ' с', l: 'время' },
+          { v: errors, l: 'ошибок' }
+        ],
+        msg: !valid
+          ? 'Результат не записан. Ищите глазами и не спешите.'
+          : 'Глаз заметил одиночку. На следующем уровне поле гуще и точки быстрее.'
+      });
+      resultActions(box, () => { body.innerHTML = ''; dots(body, ex, ctx); }, (valid && ctx.next) ? ctx.next : null);
+      ctx.complete({ seconds: +sec.toFixed(1), found: found, total: targets, errors: errors, valid: valid }, ex, {});
+    }
+
+    function startRound() {
+      if (started) return;
+      fit();
+      started = true;
+      found = 0; errors = 0;
+      A.wake.request();
+      foundEl.textContent = '0 / ' + targets;
+      errEl.textContent = '0';
+      leftEl.textContent = targets;
+      startBtn.disabled = true;
+      stopBtn.disabled = false;
+      timeEl.classList.remove('danger');
+      msg.innerHTML = '';
+      t0 = performance.now();
+      buildField();
+      draw(t0);
+      clearInterval(tick);
+      tick = every(() => {
+        const left = Math.max(0, limit - (performance.now() - t0) / 1000);
+        timeEl.textContent = fmtTime(left);
+        timeEl.classList.toggle('danger', left <= 5);
+        if (left <= 0 && started) finishAll(limit, true);
+      }, 200);
+      raf = requestAnimationFrame(loop);
+    }
+
+    stopBtn.addEventListener('click', () => {
+      if (!started) return;
+      started = false;
+      A.wake.release();
+      clearInterval(tick);
+      if (raf) cancelAnimationFrame(raf);
+      raf = null;
+      stopBtn.disabled = true;
+      startBtn.disabled = false;
+      timeEl.classList.remove('danger');
+      msg.innerHTML = '<div class="callout"><b>Остановлено</b>Найдено ' + found + ' из ' + targets +
+        ' точек за ' + fmtTime((performance.now() - t0) / 1000) + '. Нажмите «Старт», чтобы начать снова.</div>';
+    });
+
+    stage.addEventListener('pointerdown', (e) => {
+      if (!started) return;
+      const now = performance.now();
+      if (clickLock > now) return;
+      const r = stage.getBoundingClientRect();
+      const k = size / Math.max(1, r.width);
+      const x = (e.clientX - r.left) * k;
+      const y = (e.clientY - r.top) * (size / Math.max(1, r.height));
+      let best = -1, bestD = 1e9;
+      for (let i = 0; i < dotsArr.length; i++) {
+        const d = dotsArr[i];
+        const dd = (d.px - x) * (d.px - x) + (d.py - y) * (d.py - y);
+        if (dd < bestD) { bestD = dd; best = i; }
+      }
+      const hitR = Math.max(16, (size / Math.max(2, gridN - 1)) * 0.34);
+      if (best < 0 || bestD > hitR * hitR) return; // мимо — не ошибка
+      clickLock = now + 160;
+      if (best === oddIdx) {
+        found++;
+        oddFlashAt = now;
+        foundEl.textContent = found + ' / ' + targets;
+        leftEl.textContent = Math.max(0, targets - found);
+        if (found >= targets) {
+          finishAll((performance.now() - t0) / 1000, false);
+        } else {
+          nextRoundAt = now + 380;
+        }
+      } else {
+        errors++;
+        errEl.textContent = errors;
+      }
+    });
+
+    // Отладочный доступ для автотестов: какой узел «особенный» и где точки.
+    // На игру не влияет; используется только тестами в браузере.
+    stage._dbg = function () {
+      return { dots: dotsArr, odd: oddIdx, size: size, started: started, found: found, targets: targets };
+    };
+
+    startBtn.addEventListener('click', startRound);
+    // Поле показываем сразу: до старта точки стоят, после старта — бегут.
+    fit();
+    buildField();
+    draw(performance.now());
+    msg.innerHTML = '<div class="callout"><b>Готовы?</b> Все точки бегут по кругу в одну сторону, а одна — наоборот. ' +
+      'Нажмите «Старт» и найдите её. Таких точек нужно ' + targets + '.</div>';
+  }
+
   /* ------------------------------- wedge ------------------------------ */
   function wedge(body, ex, ctx) {
     const p = ex.params;
@@ -2030,7 +2278,7 @@
   }
 
   window.Train = {
-    measure, reader, timedread, mask, odd, order, tally, schulte, rings, wedge, scan, recall, flexmatch, checklist, reflection,
+    measure, reader, timedread, mask, odd, order, tally, schulte, rings, dots, wedge, scan, recall, flexmatch, checklist, reflection,
     askQuestions, stopAll, resultBox, textParas
   };
 })();
