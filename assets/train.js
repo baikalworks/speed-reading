@@ -1412,6 +1412,255 @@
     msg.querySelector('[data-go]').addEventListener('click', () => { msg.innerHTML = ''; startRound(); });
   }
 
+  /* ------------------------------- rings ------------------------------ */
+  /* «Вращающиеся кольца» — идея из короткого ролика: числа от 1 до 40
+     разбросаны по концентрическим кольцам, кольца крутятся с разной
+     скоростью и в разные стороны (на поздних уровнях ещё и меняют
+     направление). Надо нажимать числа по порядку, держа взгляд в центре.
+     Тренирует концентрацию, рабочую память и гибкость — всё сразу. */
+  const DEFAULT_RINGS_40 = [
+    { count: 6, period: 32, dir: 1 },
+    { count: 10, period: 38, dir: -1 },
+    { count: 12, period: 44, dir: 1 },
+    { count: 12, period: 50, dir: -1 }
+  ];
+
+  function rings(body, ex, ctx) {
+    const p = ex.params || {};
+    const total = p.total || 40;
+    const ringDefs = (p.rings && p.rings.length) ? p.rings : DEFAULT_RINGS_40;
+    const limit = p.countdown || p.targetSec || 60;
+    const dirEvery = p.dirEvery || 0;
+
+    // Количество чисел на кольцах подгоняем под total (последнее забирает остаток).
+    const counts = ringDefs.map(d => Math.max(1, d.count || 1));
+    let sum = counts.reduce((a, b) => a + b, 0);
+    if (sum < total) counts[counts.length - 1] += total - sum;
+    while (sum > total && counts[counts.length - 1] > 1) { counts[counts.length - 1]--; sum--; }
+
+    const nRings = ringDefs.length;
+    // Радиусы в ПРОЦЕНТАХ от ширины сцены: от внутреннего кольца к внешнему.
+    // 44% максимум, чтобы крайние кнопки не выходили за сцену.
+    const radii = ringDefs.map((_, i) => 44 * (i + 1) / nRings);
+
+    body.innerHTML =
+      '<div class="reader-controls">' +
+        '<button class="btn btn-primary" data-start>Старт</button>' +
+        '<button class="btn btn-ghost" data-stop disabled>Стоп</button>' +
+        '<div class="timer" data-timer>' + fmtTime(limit) + '</div>' +
+        '<span class="muted">Числа кружатся на кольцах. Ищите: <b data-next>1</b></span>' +
+      '</div>' +
+      '<div class="rings-box">' +
+        '<div class="rings-stage" data-stage>' +
+          ringDefs.map((_, i) => '<div class="rings-ring" data-ring="' + i + '"></div>').join('') +
+        '</div>' +
+        '<div class="rings-meta">' +
+          '<span>Найдено: <b data-found>0 / ' + total + '</b></span>' +
+          '<span>Ошибок: <b data-err>0</b></span>' +
+        '</div>' +
+      '</div>' +
+      '<div data-msg></div>';
+
+    const stage = body.querySelector('[data-stage]');
+    const ringsEls = Array.from(stage.querySelectorAll('.rings-ring'));
+    const startBtn = body.querySelector('[data-start]');
+    const stopBtn = body.querySelector('[data-stop]');
+    const timeEl = body.querySelector('[data-timer]');
+    const nextEl = body.querySelector('[data-next]');
+    const foundEl = body.querySelector('[data-found]');
+    const errEl = body.querySelector('[data-err]');
+    const msg = body.querySelector('[data-msg]');
+
+    let next = 1, errors = 0, started = false, t0 = 0, tick = null;
+    let raf = null, lastFrame = 0, flipIndex = 0;
+    let angles = [], dirs = [], speeds = [], ringBtns = [];
+
+    function build() {
+      const nums = Array.from({ length: total }, (_, i) => i + 1);
+      for (let i = nums.length - 1; i > 0; i--) {
+        const j = (Math.random() * (i + 1)) | 0;
+        [nums[i], nums[j]] = [nums[j], nums[i]];
+      }
+      let k = 0;
+      ringBtns = [];
+      ringsEls.forEach((ringEl, ri) => {
+        const count = Math.min(counts[ri], total - k);
+        const r = radii[ri];
+        const offset = Math.random() * 360;
+        ringEl.innerHTML = '';
+        const arr = [];
+        for (let i = 0; i < count; i++) {
+          const num = nums[k++];
+          const rad = (offset + (360 / count) * i) * Math.PI / 180;
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'ring-num';
+          b.dataset.v = num;
+          b.textContent = num;
+          b.style.left = (50 + r * Math.cos(rad)).toFixed(2) + '%';
+          b.style.top = (50 + r * Math.sin(rad)).toFixed(2) + '%';
+          ringEl.appendChild(b);
+          arr.push(b);
+        }
+        ringBtns[ri] = arr;
+      });
+    }
+
+    // Кольцо вращается целиком, а числа внутри — контр-вращением,
+    // чтобы оставаться прямыми (как в ролике).
+    function applyAngles() {
+      for (let i = 0; i < ringsEls.length; i++) {
+        ringsEls[i].style.transform = 'rotate(' + angles[i].toFixed(1) + 'deg)';
+        const arr = ringBtns[i] || [];
+        for (let k = 0; k < arr.length; k++) {
+          arr[k].style.transform = 'translate(-50%,-50%) rotate(' + (-angles[i]).toFixed(1) + 'deg)';
+        }
+      }
+    }
+
+    function frame(now) {
+      if (!started) { raf = null; return; }
+      if (!body.isConnected) { started = false; raf = null; return; }
+      const dt = Math.min(0.1, (now - lastFrame) / 1000);
+      lastFrame = now;
+      const elapsed = (now - t0) / 1000;
+      // На поздних уровнях направление колец периодически меняется.
+      if (dirEvery > 0) {
+        const idx = Math.floor(elapsed / dirEvery);
+        if (idx !== flipIndex) {
+          flipIndex = idx;
+          for (let i = 0; i < dirs.length; i++) dirs[i] = -dirs[i];
+        }
+      }
+      for (let i = 0; i < ringsEls.length; i++) {
+        angles[i] += dirs[i] * speeds[i] * dt;
+      }
+      applyAngles();
+      raf = requestAnimationFrame(frame);
+    }
+
+    function startRound() {
+      if (started) return;
+      next = 1; errors = 0; started = true;
+      A.wake.request();
+      build();
+      dirs = ringDefs.map(d => (d.dir === -1 ? -1 : 1));
+      speeds = ringDefs.map(d => 360 / (d.period || 40));
+      angles = ringDefs.map(() => Math.random() * 360);
+      applyAngles();
+      nextEl.textContent = '1';
+      foundEl.textContent = '0 / ' + total;
+      errEl.textContent = '0';
+      startBtn.disabled = true;
+      stopBtn.disabled = false;
+      timeEl.classList.remove('danger');
+      msg.innerHTML = '';
+      t0 = performance.now();
+      lastFrame = t0;
+      flipIndex = 0;
+      clearInterval(tick);
+      tick = every(() => {
+        const left = Math.max(0, limit - (performance.now() - t0) / 1000);
+        timeEl.textContent = fmtTime(left);
+        timeEl.classList.toggle('danger', left <= 5);
+        if (left <= 0 && started) finishAll(limit, true);
+      }, 200);
+      timers.push(tick);
+      raf = requestAnimationFrame(frame);
+    }
+
+    stopBtn.addEventListener('click', () => {
+      if (!started) return;
+      started = false;
+      A.wake.release();
+      clearInterval(tick);
+      if (raf) cancelAnimationFrame(raf);
+      raf = null;
+      stopBtn.disabled = true;
+      startBtn.disabled = false;
+      timeEl.classList.remove('danger');
+      msg.innerHTML = '<div class="callout"><b>Остановлено</b>Найдено ' + (next - 1) + ' из ' + total +
+        ' чисел за ' + fmtTime((performance.now() - t0) / 1000) + '. Нажмите «Старт», чтобы начать снова.</div>';
+    });
+
+    stage.addEventListener('click', (e) => {
+      const b = e.target.closest('button.ring-num');
+      if (!b || !started) return;
+      const v = +b.dataset.v;
+      if (v === next) {
+        b.classList.add('hit');
+        b.disabled = true;
+        next++;
+        nextEl.textContent = next > total ? '✓' : next;
+        foundEl.textContent = Math.min(total, next - 1) + ' / ' + total;
+        if (next > total) {
+          const sec = (performance.now() - t0) / 1000;
+          finishAll(sec);
+        }
+      } else {
+        errors++;
+        errEl.textContent = errors;
+        b.classList.add('miss');
+        setTimeout(() => b.classList.remove('miss'), 320);
+      }
+    });
+
+    function finishAll(sec, timeout) {
+      started = false;
+      A.wake.release();
+      clearInterval(tick);
+      if (raf) cancelAnimationFrame(raf);
+      raf = null;
+      startBtn.disabled = true;
+      stopBtn.disabled = true;
+      timeEl.classList.remove('danger');
+      const foundN = Math.min(total, next - 1);
+      timeEl.textContent = timeout ? '00:00' : fmtTime(Math.max(0, limit - sec));
+
+      if (timeout) {
+        const box = resultBox(body, {
+          tone: 'lose',
+          title: 'Время вышло',
+          nums: [
+            { v: foundN + ' / ' + total, l: 'найдено' },
+            { v: errors, l: 'ошибок' }
+          ],
+          msg: 'Дошли до числа ' + foundN + ' из ' + total + '. Попробуйте ещё раз — с каждым разом получится дальше.'
+        });
+        resultActions(box, () => { body.innerHTML = ''; rings(body, ex, ctx); });
+        ctx.complete({ seconds: limit, found: foundN, total: total, errors: errors, valid: false, timeout: true }, ex, {});
+        return;
+      }
+
+      const valid = sec >= 1.5;
+      const box = resultBox(body, {
+        tone: valid ? 'win' : 'lose',
+        title: !valid ? 'Слишком быстро для честного прохода' : 'Все числа найдены',
+        nums: [
+          { v: foundN + ' / ' + total, l: 'найдено' },
+          { v: sec.toFixed(1) + ' с', l: 'время' },
+          { v: errors, l: 'ошибок' }
+        ],
+        msg: !valid
+          ? 'Результат не записан. Нажимайте числа руками — упражнение работает только так.'
+          : 'Кольца не помешали. На следующем уровне чисел больше или они быстрее.'
+      });
+      resultActions(box, () => { body.innerHTML = ''; rings(body, ex, ctx); }, (valid && ctx.next) ? ctx.next : null);
+      ctx.complete({ seconds: +sec.toFixed(1), found: foundN, total: total, errors: errors, valid: valid }, ex, {});
+    }
+
+    startBtn.addEventListener('click', startRound);
+    // Показываем поле сразу, до старта: числа уже видны, кольца стоят.
+    // На старте поле перемешивается заново и кольца раскручиваются.
+    dirs = ringDefs.map(d => (d.dir === -1 ? -1 : 1));
+    speeds = ringDefs.map(d => 360 / (d.period || 40));
+    angles = ringDefs.map(() => Math.random() * 360);
+    build();
+    applyAngles();
+    msg.innerHTML = '<div class="callout"><b>Готовы?</b> Числа от 1 до ' + total +
+      ' кружатся на кольцах. Нажмите «Старт» и собирайте их по порядку.</div>';
+  }
+
   /* ------------------------------- wedge ------------------------------ */
   function wedge(body, ex, ctx) {
     const p = ex.params;
@@ -1781,7 +2030,7 @@
   }
 
   window.Train = {
-    measure, reader, timedread, mask, odd, order, tally, schulte, wedge, scan, recall, flexmatch, checklist, reflection,
+    measure, reader, timedread, mask, odd, order, tally, schulte, rings, wedge, scan, recall, flexmatch, checklist, reflection,
     askQuestions, stopAll, resultBox, textParas
   };
 })();

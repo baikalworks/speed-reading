@@ -4,8 +4,8 @@
 
   const COURSE = window.COURSE;
   const KEY = 'speedread14_v1';
-  const VERSION = '1.15.3';
-  const VERSION_DATE = '05.12.2026';
+  const VERSION = '1.16.0';
+  const VERSION_DATE = '21.12.2026';
 
   const RANKS = COURSE.ranks;
   const ACH = COURSE.achievements;

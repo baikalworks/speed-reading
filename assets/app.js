@@ -7,7 +7,7 @@
   const view = $('#view');
 
   const TYPE_LABEL = {
-    measure: 'Замер', reader: 'Тренажёр', schulte: 'Внимание', wedge: 'Поле зрения',
+    measure: 'Замер', reader: 'Тренажёр', schulte: 'Внимание', rings: 'Кольца', wedge: 'Поле зрения',
     scan: 'Поиск', recall: 'Память', flexmatch: 'Решение', checklist: 'Чек-лист', reflection: 'Дневник'
   };
 
@@ -20,7 +20,8 @@
     recall: '<path d="M9.5 4.5a4 4 0 0 0-4 4c0 1 .4 1.9 1 2.6-.6.7-1 1.6-1 2.9a4 4 0 0 0 4 4h.8V4.5z"/><path d="M14.5 4.5a4 4 0 0 1 4 4c0 1-.4 1.9-1 2.6.6.7 1 1.6 1 2.9a4 4 0 0 1-4 4h-.8V4.5z"/>',
     flexmatch: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/>',
     checklist: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12.5l2.5 2.5L16 9.5"/>',
-    reflection: '<path d="M4 20l4-1 10-10a2.5 2.5 0 0 0-3.5-3.5L4.5 15.5 4 20z"/><path d="M13.5 6.5l3.5 3.5"/>'
+    reflection: '<path d="M4 20l4-1 10-10a2.5 2.5 0 0 0-3.5-3.5L4.5 15.5 4 20z"/><path d="M13.5 6.5l3.5 3.5"/>',
+    rings: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.4"/><circle cx="12" cy="12" r="2"/>'
   };
 
   function icon(type, cls) {
@@ -92,12 +93,21 @@
     if (nav) nav.classList.add('on');
     const settBtn = $('#btn-settings');
     if (settBtn) settBtn.classList.toggle('on', r.name === 'settings');
-    if (r.name === 'day') renderDay(r.day);
+    if (r.name === 'settings') renderSettings();
+    else if (A.state.mode === 'kids') {
+      // Детский режим — это свой экран (квест). Старые взрослые маршруты
+      // (#/train, #/day/1 и т.п.) после переключения не должны открывать
+      // взрослые страницы: молча возвращаем на квест.
+      if (r.name !== 'home') {
+        try { history.replaceState(null, '', '#/home'); } catch (e) { /* noop */ }
+      }
+      renderKids();
+    }
+    else if (r.name === 'day') renderDay(r.day);
     else if (r.name === 'progress') renderProgress();
-    else if (r.name === 'settings') renderSettings();
     else if (r.name === 'train') renderTrain();
     else if (r.name === 'cheat') renderCheat();
-    else { if (A.state.mode === 'kids') renderKids(); else renderHome(); }
+    else renderHome();
     A.renderHud();
     window.scrollTo({ top: 0, behavior: 'instant' in document.documentElement.style ? 'instant' : 'auto' });
   }
@@ -961,6 +971,18 @@
           { name: '300', type: 'reader', xp: 20, base: 300 },
           { name: '360', type: 'reader', xp: 25, base: 360 },
           { name: '420', type: 'reader', xp: 30, base: 420 }
+        ] },
+      { id: 'rings', title: 'Вращающиеся кольца', icon: 'rings',
+        desc: 'Найдите числа по порядку, пока кольца вращаются. Взгляд держите в центре.',
+        levels: [
+          { name: '1–20', type: 'rings', xp: 15, base: 45, params: { total: 20,
+            rings: [{ count: 4, period: 40, dir: 1 }, { count: 6, period: 48, dir: -1 }, { count: 10, period: 56, dir: 1 }] } },
+          { name: '1–30', type: 'rings', xp: 20, base: 55, params: { total: 30,
+            rings: [{ count: 6, period: 34, dir: 1 }, { count: 10, period: 42, dir: -1 }, { count: 14, period: 50, dir: 1 }], dirEvery: 12 } },
+          { name: '1–40', type: 'rings', xp: 25, base: 65, params: { total: 40,
+            rings: [{ count: 6, period: 30, dir: 1 }, { count: 10, period: 38, dir: -1 }, { count: 12, period: 46, dir: 1 }, { count: 12, period: 54, dir: -1 }], dirEvery: 10 } },
+          { name: '1–40 · вихрь', type: 'rings', xp: 30, base: 75, params: { total: 40,
+            rings: [{ count: 6, period: 18, dir: 1 }, { count: 10, period: 22, dir: -1 }, { count: 12, period: 26, dir: 1 }, { count: 12, period: 30, dir: -1 }], dirEvery: 6 } }
         ] }
     ];
   }
@@ -997,6 +1019,10 @@
 
   function trainParams(spec, eff, t) {
     if (spec.type === 'schulte') return { size: spec.params.size, rounds: 1, targetSec: eff, countdown: eff };
+    if (spec.type === 'rings') return {
+      total: spec.params.total || 40, rings: spec.params.rings,
+      dirEvery: spec.params.dirEvery || 0, targetSec: eff, countdown: eff
+    };
     if (spec.type === 'wedge') return { rows: spec.params.rows, limit: eff, targetSec: eff };
     const base = t.text ? { text: t.text, title: t.title } : { textKey: t.textKey };
     const qs = t.text ? [] : questionsFor(t.textKey);
@@ -1063,9 +1089,14 @@
   function startTrainer(track, level, card, trackIdx, keyBase) {
     const spec = track.levels[level - 1];
     // Автоснижение темпа после трёх неудач подряд (см. complete ниже).
+    // Для «временных» тренажёров (цель — секунды) вниз темп = БОЛЬШЕ времени,
+    // для «скоростных» (слова в минуту) — МЕНЬШЕ слов. Раньше во всех случаях
+    // умножалась цель, и школьте/клин/чтение на время от «снижения» становились
+    // только сложнее — это была ошибка направления.
     const slowKey = track.id + ':' + level;
     const slow = (A.state.trainSlow && A.state.trainSlow[slowKey]) || 1;
-    const eff = Math.round(trainEff(spec, track) * slow);
+    const timeBased = spec.type === 'schulte' || spec.type === 'wedge' || spec.type === 'rings' || spec.type === 'timedread';
+    const eff = Math.round(trainEff(spec, track) * (timeBased ? 1 / slow : slow));
     const custom = (A.state.useCustom && (A.state.customText || '').trim().length > 100)
       ? A.state.customText.trim() : '';
     const rk = pickTextKey(track.pool);
@@ -1101,11 +1132,17 @@
     const key = (keyBase || 400) + trackIdx * 10 + (level - 1);
     const ctx = {
       day: 0, idx: key, ex: ex,
+      // Переход на следующий уровень из результата — чтобы не листать вверх
+      // к карточке. Доступен только если уровень есть.
+      next: (level < track.levels.length)
+        ? () => startTrainer(track, level + 1, card, trackIdx, keyBase)
+        : null,
       complete(result, exx, extra) {
         const r = Object.assign({}, result || {}, extra || {});
         A.completeExercise(0, key, exx || ex, r);
         let pass = false;
         if (spec.type === 'schulte') pass = r.valid !== false && r.seconds <= eff;
+        else if (spec.type === 'rings') pass = r.valid !== false && r.found === (spec.params.total || 40);
         else if (spec.type === 'wedge') pass = !!r.pass;
         else if (spec.type === 'timedread') pass = !!r.pass;
         else if (spec.type === 'rsvp' || spec.type === 'reader') {
@@ -1157,6 +1194,9 @@
         }
         A.save();
         refreshTrackCard(card, track);
+        // В детском режиме после прохождения уровня сразу открываем следующий
+        // кусок истории и стикер — без перезахода на экран.
+        if (A.state.mode === 'kids') refreshKidsQuest();
       }
     };
     window.Train[ex.type](body, ex, ctx);
@@ -1176,7 +1216,7 @@
     view.innerHTML =
       '<div class="view">' +
       '<div class="section-head" style="margin-top:6px"><h1 style="font-size:30px">Тренажёр</h1>' +
-      '<span class="hint">четыре дорожки, по четыре уровня в каждой</span></div>' +
+      '<span class="hint">каждая дорожка — свой навык; уровень открывается после прохождения предыдущего</span></div>' +
       '<div class="panel panel-pad" style="margin-bottom:20px;display:flex;gap:16px;align-items:center;flex-wrap:wrap">' +
         '<p class="muted" style="margin:0;max-width:70ch;font-size:14px">Начинайте с первого уровня, следующий открывается после успешного прохождения. ' +
         'Включите «Ускорение» — после каждой удачной попытки время будет сокращаться на 10%, а темп расти.</p>' +
@@ -1313,6 +1353,18 @@
           { name: '2', type: 'order', xp: 5, base: 30, params: { randomText: true } },
           { name: '3', type: 'order', xp: 10, base: 30, params: { randomText: true } },
           { name: '4', type: 'order', xp: 10, base: 30, params: { randomText: true } }
+        ] },
+      { id: 'k_rings', title: 'Кольца', emoji: '🌀', icon: 'rings',
+        desc: 'Числа кружатся на кольцах. Нажимай по порядку — найди все!',
+        levels: [
+          { name: '1–12', type: 'rings', xp: 5, base: 30, params: { total: 12,
+            rings: [{ count: 4, period: 40, dir: 1 }, { count: 8, period: 48, dir: -1 }] } },
+          { name: '1–16', type: 'rings', xp: 5, base: 35, params: { total: 16,
+            rings: [{ count: 6, period: 36, dir: 1 }, { count: 10, period: 44, dir: -1 }] } },
+          { name: '1–20', type: 'rings', xp: 10, base: 40, params: { total: 20,
+            rings: [{ count: 4, period: 30, dir: 1 }, { count: 6, period: 36, dir: -1 }, { count: 10, period: 42, dir: 1 }], dirEvery: 12 } },
+          { name: '1–24', type: 'rings', xp: 10, base: 45, params: { total: 24,
+            rings: [{ count: 6, period: 24, dir: 1 }, { count: 8, period: 28, dir: -1 }, { count: 10, period: 32, dir: 1 }], dirEvery: 8 } }
         ] }
     ];
   }
@@ -1335,22 +1387,22 @@
     return { done, total, games };
   }
 
-  function renderKids() {
-    const st = A.state;
-    if (!st.train) st.train = {};
-    const Q = window.KIDS_QUEST || { parts: [], stickers: [], title: 'Квест' };
-    const { done, total, games } = kidsProgress();
-    const name = st.name ? ', ' + esc(st.name) : '';
-
-    // Открытая часть истории: сколько фрагментов уже видно.
+  /* Текст истории и стикеры — общие для полной перерисовки квеста и для
+     точечного обновления после прохождения уровня. */
+  function kidsStoryHTML(Q, st, done) {
     const shownParts = Math.min(Q.parts.length, done);
     const storyHTML = Q.parts.slice(0, shownParts).map((p, i) =>
       '<p class="quest-part"><span class="qnum">' + (i + 1) + '</span>' + esc(p) + '</p>').join('');
     const lockedCount = Q.parts.length - shownParts;
+    return (storyHTML || '<p class="empty">Пока пусто. Пройди первый уровень — и появится первая подсказка.</p>') +
+      (lockedCount ? '<p class="quest-locked">🔒 Ещё ' + lockedCount +
+        ' ' + plural(lockedCount, 'подсказка', 'подсказки', 'подсказок') + ' спрятано</p>' : '') +
+      (shownParts >= Q.parts.length && Q.final
+        ? '<div class="quest-final"><b>Разгадка</b>' + esc(Q.final) + '</div>' : '');
+  }
 
-    // Стикеры: выдан, если все 4 уровня игры пройдены.
-    // id стикера — это имя игры без префикса k_ (schulte, wedge, read, rsvp, odd, order).
-    const stickerHTML = (Q.stickers || []).map(s => {
+  function kidsStickersHTML(Q, st, games) {
+    return (Q.stickers || []).map(s => {
       const gid = 'k_' + s.id;
       const g = games.find(x => x.id === gid);
       if (!g) return '';
@@ -1364,6 +1416,45 @@
         '<b>' + esc(got ? s.title : '???') + '</b>' +
         '<span class="sh">' + esc(got ? s.hint : 'пройди все 4 уровня') + '</span></div>';
     }).join('');
+  }
+
+  /* Точечно обновляет игру-квест после прохождения уровня: обновить историю,
+     стикеры и полоску прогресса, не перерисовывая весь экран (и не теряя
+     результат тренажёра в #kids-host). */
+  function refreshKidsQuest() {
+    if (A.state.mode !== 'kids' || !view.querySelector('.quest-block')) return;
+    const st = A.state;
+    if (!st.train) st.train = {};
+    const Q = window.KIDS_QUEST || { parts: [], stickers: [] };
+    const { done, total, games } = kidsProgress();
+    const bar = view.querySelector('.quest-bar i');
+    if (bar) bar.style.width = Math.round(done / total * 100) + '%';
+    const span = view.querySelector('.kids-stars span');
+    if (span) span.textContent = done;
+    const blocks = view.querySelectorAll('.quest-block');
+    if (blocks[0]) {
+      const story = blocks[0].querySelector('.quest-story');
+      if (story) story.innerHTML = kidsStoryHTML(Q, st, done);
+    }
+    if (blocks[1]) {
+      const grid = blocks[1].querySelector('.sticker-grid');
+      if (grid) grid.innerHTML = kidsStickersHTML(Q, st, games);
+    }
+    // В карточках игр галочки обновляются в refreshTrackCard; здесь только
+    // история/стикеры/счётчик, поэтому ничего не трогаем.
+  }
+
+  function renderKids() {
+    const st = A.state;
+    if (!st.train) st.train = {};
+    const Q = window.KIDS_QUEST || { parts: [], stickers: [], title: 'Квест' };
+    const { done, total, games } = kidsProgress();
+    const name = st.name ? ', ' + esc(st.name) : '';
+
+    // История и стикеры — общие помощники (их же использует точечное
+    // обновление после прохождения уровня в refreshKidsQuest).
+    const storyInside = kidsStoryHTML(Q, st, done);
+    const stickerHTML = kidsStickersHTML(Q, st, games);
 
     const pctDone = Math.round(done / total * 100);
 
@@ -1396,11 +1487,7 @@
         '<div class="section-head"><h2>История</h2>' +
         '<span class="hint">каждый пройденный уровень открывает кусочек</span></div>' +
         '<div class="panel panel-pad quest-story">' +
-          (storyHTML || '<p class="empty">Пока пусто. Пройди первый уровень — и появится первая подсказка.</p>') +
-          (lockedCount ? '<p class="quest-locked">🔒 Ещё ' + lockedCount +
-            ' ' + plural(lockedCount, 'подсказка', 'подсказки', 'подсказок') + ' спрятано</p>' : '') +
-          (shownParts >= Q.parts.length && Q.final
-            ? '<div class="quest-final"><b>Разгадка</b>' + esc(Q.final) + '</div>' : '') +
+          storyInside +
         '</div>' +
       '</div>' +
 
