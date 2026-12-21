@@ -1006,28 +1006,28 @@
             rings: [{ count: 6, period: 18, dir: 1 }, { count: 10, period: 22, dir: -1 }, { count: 12, period: 26, dir: 1 }, { count: 12, period: 30, dir: -1 }], dirEvery: 6 } }
         ] },
       { id: 'dots', title: 'Крутящиеся точки', icon: 'dots',
-        desc: 'Все точки бегут по кругу в одну сторону, одна — в другую. Найдите одиночку.',
+        desc: 'Все точки бегут по кругу в одну сторону, одна — в другую. Найдите одиночку — время остановится в момент находки.',
         levels: [
-          { name: '4×4 · 3', type: 'dots', xp: 15, base: 40, params: { grid: 4, targets: 3, period: 3.6, orbit: 7, vary: 0 } },
-          { name: '5×5 · 4', type: 'dots', xp: 20, base: 50, params: { grid: 5, targets: 4, period: 3.0, orbit: 6, vary: 0.15 } },
-          { name: '6×6 · 5', type: 'dots', xp: 25, base: 60, params: { grid: 6, targets: 5, period: 2.4, orbit: 5, vary: 0.25 } },
-          { name: '7×7 · вихрь', type: 'dots', xp: 30, base: 70, params: { grid: 7, targets: 6, period: 1.7, orbit: 4, vary: 0.35 } }
+          { name: '4×4', type: 'dots', xp: 15, base: 20, params: { grid: 4, period: 3.6, orbit: 7, vary: 0 } },
+          { name: '5×5', type: 'dots', xp: 20, base: 25, params: { grid: 5, period: 3.0, orbit: 6, vary: 0.15 } },
+          { name: '6×6', type: 'dots', xp: 25, base: 30, params: { grid: 6, period: 2.4, orbit: 5, vary: 0.25 } },
+          { name: '7×7 · вихрь', type: 'dots', xp: 30, base: 35, params: { grid: 7, period: 1.7, orbit: 4, vary: 0.35 } }
         ] },
       { id: 'gears', title: 'Шестерёнки', icon: 'gears',
-        desc: 'Числа на вращающихся шестерёнках. Нажимайте по порядку — следующее число красное.',
+        desc: 'Числа на вращающихся шестерёнках. Нажимайте по порядку — красная только цифра 1, дальше ищите сами.',
         levels: [
-          gearsLevel('1–12', 12, [6, 4, 2], [30, 26, 22], 30, 15),
-          gearsLevel('1–18', 18, [8, 6, 4], [26, 22, 18], 35, 20),
-          gearsLevel('1–24', 24, [10, 8, 6], [22, 18, 14], 40, 25),
-          gearsLevel('1–30', 30, [12, 10, 8], [18, 15, 12], 40, 30)
+          gearsLevel('1–12', 12, [6, 4, 2], [30, 26, 22], 45, 15),
+          gearsLevel('1–18', 18, [8, 6, 4], [26, 22, 18], 60, 20),
+          gearsLevel('1–24', 24, [10, 8, 6], [22, 18, 14], 80, 25),
+          gearsLevel('1–30', 30, [12, 10, 8], [18, 15, 12], 100, 30)
         ] },
       { id: 'follow', title: 'Жёлтый шарик', icon: 'follow',
-        desc: 'Запомните жёлтый шарик. Потом все шарики начнут менять цвет — держите цель взглядом и найдите её в конце.',
+        desc: 'Запомните жёлтый шарик. Потом он полетит по кругу, как биллиардный шар, и будет менять цвет. Когда шарики остановятся — 5 секунд, чтобы нажать на него.',
         levels: [
-          { name: '8 шариков', type: 'follow', xp: 15, base: 12, params: { balls: 8, interval: 1000 } },
-          { name: '10 шариков', type: 'follow', xp: 20, base: 16, params: { balls: 10, interval: 800 } },
-          { name: '12 шариков', type: 'follow', xp: 25, base: 20, params: { balls: 12, interval: 650 } },
-          { name: '16 шариков', type: 'follow', xp: 30, base: 24, params: { balls: 16, interval: 500 } }
+          { name: '8 шариков', type: 'follow', xp: 15, base: 10, params: { balls: 8, interval: 1000, speed: 0.24 } },
+          { name: '10 шариков', type: 'follow', xp: 20, base: 12, params: { balls: 10, interval: 800, speed: 0.30 } },
+          { name: '12 шариков', type: 'follow', xp: 25, base: 14, params: { balls: 12, interval: 650, speed: 0.36 } },
+          { name: '16 шариков', type: 'follow', xp: 30, base: 16, params: { balls: 16, interval: 500, speed: 0.42 } }
         ] },
       { id: 'rush', title: 'Скоростной разгон', icon: 'rush',
         desc: 'Слова мелькают в центре, темп растёт от 250 до 750 сл/мин. Не успеваете — жмите «Сбился»; дочитали — ответьте на вопросы.',
@@ -1086,7 +1086,8 @@
     };
     if (spec.type === 'follow') return {
       balls: spec.params.balls || 8, interval: spec.params.interval || 1000,
-      targetSec: eff, countdown: eff
+      speed: spec.params.speed || 0.25, answer: spec.params.answer || 5,
+      targetSec: eff, countdown: eff, moveSec: eff
     };
     if (spec.type === 'wedge') return { rows: spec.params.rows, limit: eff, targetSec: eff };
     const base = t.text ? { text: t.text, title: t.title } : { textKey: t.textKey };
@@ -1214,7 +1215,7 @@
         let pass = false;
         if (spec.type === 'schulte') pass = r.valid !== false && r.seconds <= eff;
         else if (spec.type === 'rings') pass = r.valid !== false && r.found === (spec.params.total || 40);
-        else if (spec.type === 'dots') pass = r.valid !== false && r.found === (spec.params.targets || 3);
+        else if (spec.type === 'dots') pass = r.valid !== false && r.found === (spec.params.targets || 1);
         else if (spec.type === 'gears') pass = r.valid !== false && r.found === (spec.params.total || 30);
         else if (spec.type === 'follow') pass = r.found === 1;
         else if (spec.type === 'wedge') pass = !!r.pass;
@@ -1443,10 +1444,10 @@
       { id: 'k_dots', title: 'Точки', emoji: '🎯', icon: 'dots',
         desc: 'Все точки бегут в одну сторону, одна — наоборот. Найди её!',
         levels: [
-          { name: '3×3', type: 'dots', xp: 5, base: 24, params: { grid: 3, targets: 2, period: 4.0, orbit: 8, vary: 0 } },
-          { name: '4×4', type: 'dots', xp: 5, base: 28, params: { grid: 4, targets: 3, period: 3.4, orbit: 7, vary: 0 } },
-          { name: '5×5', type: 'dots', xp: 10, base: 32, params: { grid: 5, targets: 3, period: 2.8, orbit: 6, vary: 0.1 } },
-          { name: '6×6', type: 'dots', xp: 10, base: 36, params: { grid: 6, targets: 4, period: 2.2, orbit: 5, vary: 0.2 } }
+          { name: '3×3', type: 'dots', xp: 5, base: 12, params: { grid: 3, period: 4.0, orbit: 8, vary: 0 } },
+          { name: '4×4', type: 'dots', xp: 5, base: 15, params: { grid: 4, period: 3.4, orbit: 7, vary: 0 } },
+          { name: '5×5', type: 'dots', xp: 10, base: 18, params: { grid: 5, period: 2.8, orbit: 6, vary: 0.1 } },
+          { name: '6×6', type: 'dots', xp: 10, base: 22, params: { grid: 6, period: 2.2, orbit: 5, vary: 0.2 } }
         ] }
     ];
   }
@@ -2065,7 +2066,7 @@
         location.reload();
       });
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('service-worker.js').then((reg) => {
+        navigator.serviceWorker.register('service-worker.js', { updateViaCache: 'none' }).then((reg) => {
           const check = () => { if (reg.waiting && navigator.serviceWorker.controller) offerUpdate(reg); };
           check();
           // Принудительно проверяем обновление при каждом открытии: иначе

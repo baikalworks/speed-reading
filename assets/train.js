@@ -1670,7 +1670,8 @@
   function dots(body, ex, ctx) {
     const p = ex.params || {};
     const gridN = p.grid || 5;
-    const targets = p.targets || 3;
+    // Одна особенная точка за попытку: нашёл — время остановилось.
+    const targets = 1;
     const period = p.period || 3;
     const orbit = p.orbit || 6;
     const vary = p.vary || 0;
@@ -1681,7 +1682,7 @@
         '<button class="btn btn-primary" data-start>Старт</button>' +
         '<button class="btn btn-ghost" data-stop disabled>Стоп</button>' +
         '<div class="timer" data-timer>' + fmtTime(limit) + '</div>' +
-        '<span class="muted">Найдите точку, которая крутится в другую сторону. Осталось: <b data-left>' + targets + '</b></span>' +
+        '<span class="muted">Найдите точку, которая крутится в другую сторону — ту, что бежит против всех.</span>' +
       '</div>' +
       '<div class="dots-box">' +
         '<canvas class="dots-canvas" data-stage aria-label="Поле точек"></canvas>' +
@@ -1697,13 +1698,12 @@
     const startBtn = body.querySelector('[data-start]');
     const stopBtn = body.querySelector('[data-stop]');
     const timeEl = body.querySelector('[data-timer]');
-    const leftEl = body.querySelector('[data-left]');
     const foundEl = body.querySelector('[data-found]');
     const errEl = body.querySelector('[data-err]');
     const msg = body.querySelector('[data-msg]');
 
     let size = 360, dpr = 1, started = false, t0 = 0, tick = null, raf = null;
-    let found = 0, errors = 0, dotsArr = [], oddIdx = -1, oddFlashAt = 0, nextRoundAt = 0;
+    let found = 0, errors = 0, dotsArr = [], oddIdx = -1, oddFlashAt = 0;
     let clickLock = 0;
 
     function fit() {
@@ -1735,7 +1735,6 @@
       oddIdx = (Math.random() * dotsArr.length) | 0;
       dotsArr[oddIdx].dir = -1;
       oddFlashAt = 0;
-      nextRoundAt = 0;
     }
 
     function draw(now) {
@@ -1771,10 +1770,6 @@
       if (!started) { raf = null; return; }
       if (!body.isConnected) { started = false; raf = null; return; }
       draw(now);
-      if (nextRoundAt && now >= nextRoundAt) {
-        nextRoundAt = 0;
-        if (found < targets) buildField();
-      }
       if (started) raf = requestAnimationFrame(loop);
     }
 
@@ -1784,38 +1779,38 @@
       clearInterval(tick);
       if (raf) cancelAnimationFrame(raf);
       raf = null;
-      startBtn.disabled = true;
+      startBtn.disabled = false;
       stopBtn.disabled = true;
       timeEl.classList.remove('danger');
-      timeEl.textContent = timeout ? '00:00' : fmtTime(Math.max(0, limit - sec));
 
       if (timeout) {
+        timeEl.textContent = '00:00';
         const box = resultBox(body, {
           tone: 'lose',
           title: 'Время вышло',
           nums: [
-            { v: found + ' / ' + targets, l: 'найдено' },
             { v: errors, l: 'ошибок' }
           ],
-          msg: 'Успели найти ' + found + ' из ' + targets + '. Попробуйте ещё раз — глаз уже привык к полю.'
+          msg: 'Не успели найти особую точку за ' + limit + ' секунд. Попробуйте ещё раз — поле будет новым.'
         });
         resultActions(box, () => { body.innerHTML = ''; dots(body, ex, ctx); });
-        ctx.complete({ seconds: limit, found: found, total: targets, errors: errors, valid: false, timeout: true }, ex, {});
+        ctx.complete({ seconds: limit, found: 0, total: targets, errors: errors, valid: false, timeout: true }, ex, {});
         return;
       }
 
+      // Время остановлено в момент находки: показываем, за сколько нашли.
+      timeEl.textContent = fmtTime(Math.max(0, limit - sec));
       const valid = sec >= 1.5;
       const box = resultBox(body, {
         tone: valid ? 'win' : 'lose',
-        title: !valid ? 'Слишком быстро для честного прохода' : 'Все точки найдены',
+        title: !valid ? 'Слишком быстро для честного прохода' : 'Точка найдена',
         nums: [
-          { v: found + ' / ' + targets, l: 'найдено' },
-          { v: sec.toFixed(1) + ' с', l: 'время' },
+          { v: sec.toFixed(1) + ' с', l: 'нашли за' },
           { v: errors, l: 'ошибок' }
         ],
         msg: !valid
           ? 'Результат не записан. Ищите глазами и не спешите.'
-          : 'Глаз заметил одиночку. На следующем уровне поле гуще и точки быстрее.'
+          : 'Время остановилось в момент находки. На следующем уровне поле гуще и точки быстрее.'
       });
       resultActions(box, () => { body.innerHTML = ''; dots(body, ex, ctx); }, (valid && ctx.next) ? ctx.next : null);
       ctx.complete({ seconds: +sec.toFixed(1), found: found, total: targets, errors: errors, valid: valid }, ex, {});
@@ -1823,13 +1818,15 @@
 
     function startRound() {
       if (started) return;
+      // Если уже был результат — убираем его: «Старт» после финиша начинает заново.
+      body.querySelectorAll('.result').forEach(el => el.remove());
       fit();
       started = true;
       found = 0; errors = 0;
+      oddFlashAt = 0;
       A.wake.request();
       foundEl.textContent = '0 / ' + targets;
       errEl.textContent = '0';
-      leftEl.textContent = targets;
       startBtn.disabled = true;
       stopBtn.disabled = false;
       timeEl.classList.remove('danger');
@@ -1882,12 +1879,10 @@
         found++;
         oddFlashAt = now;
         foundEl.textContent = found + ' / ' + targets;
-        leftEl.textContent = Math.max(0, targets - found);
-        if (found >= targets) {
-          finishAll((performance.now() - t0) / 1000, false);
-        } else {
-          nextRoundAt = now + 380;
-        }
+        const sec = (performance.now() - t0) / 1000;
+        // Оставляем зелёную вспышку на замершем поле и сразу останавливаем таймер.
+        draw(now);
+        finishAll(sec, false);
       } else {
         errors++;
         errEl.textContent = errors;
@@ -1906,7 +1901,7 @@
     buildField();
     draw(performance.now());
     msg.innerHTML = '<div class="callout"><b>Готовы?</b> Все точки бегут по кругу в одну сторону, а одна — наоборот. ' +
-      'Нажмите «Старт» и найдите её. Таких точек нужно ' + targets + '.</div>';
+      'Нажмите «Старт» и найдите её — время остановится в момент находки.</div>';
   }
 
   /* ------------------------------- gears ------------------------------ */
@@ -2044,7 +2039,7 @@
         n.px = cx + orbit * Math.cos(a);
         n.py = cy + orbit * Math.sin(a);
         if (n.found) c2.fillStyle = 'rgba(244,247,252,.16)';
-        else if (n.v === next) c2.fillStyle = '#ff5c5c';
+        else if (n.v === 1) c2.fillStyle = '#ff5c5c';
         else c2.fillStyle = 'rgba(244,247,252,.94)';
         c2.fillText(String(n.v), n.px, n.py);
       });
@@ -2063,7 +2058,8 @@
       clearInterval(tick);
       if (raf) cancelAnimationFrame(raf);
       raf = null;
-      startBtn.disabled = true;
+      // «Старт» оставляем активным: после финиша можно сразу начать заново.
+      startBtn.disabled = false;
       stopBtn.disabled = true;
       timeEl.classList.remove('danger');
       const foundN = Math.min(total, next - 1);
@@ -2104,6 +2100,7 @@
 
     function startRound() {
       if (started) return;
+      body.querySelectorAll('.result').forEach(el => el.remove());
       fit();
       started = true;
       next = 1; errors = 0;
@@ -2188,29 +2185,32 @@
     build();
     draw(performance.now());
     msg.innerHTML = '<div class="callout"><b>Готовы?</b> Числа от 1 до ' + total +
-      ' на вращающихся шестерёнках. Нажмите «Старт» и собирайте их по порядку — следующее число красное.</div>';
+      ' на вращающихся шестерёнках. Нажмите «Старт» и собирайте их по порядку — красная только цифра 1, дальше ищите сами.</div>';
   }
 
   /* ------------------------------- follow ----------------------------- */
   /* «Жёлтый шарик»: запомните жёлтый шарик, затем все шарики (и цель тоже)
-     начинают менять цвет. Держите цель взглядом; после обратного отсчёта
-     нажмите на шарик, за которым следили. Идея из ролика «Тест тренажер
-     на удержание внимания». */
+     начинают летать по кругу, сталкиваться как биллиардные шары (равные массы,
+     угол отражения = угол падения) и менять цвет. Время движения не показываем.
+     Когда шарики останавливаются — 5 секунд, чтобы нажать на тот шарик, за
+     которым следили. Идея из ролика «Тест тренажер на удержание внимания». */
   const FOLLOW_COLORS = ['#ff5b5b', '#4cd97a', '#49a8ff', '#b06bff', '#ffd24a', '#36d6c7', '#ff8a3d', '#ff6fd1'];
 
   function follow(body, ex, ctx) {
     const p = ex.params || {};
     const ballsN = p.balls || 8;
     const interval = p.interval || 1000;
-    const duration = p.countdown || p.targetSec || 15;
+    const moveSec = p.moveSec || p.targetSec || p.countdown || 12;
+    const answerSec = p.answer || 5;
+    const speedN = p.speed || 0.25;   // доля диаметра поля в секунду
     const showMs = p.show || 1400;
 
     body.innerHTML =
       '<div class="reader-controls">' +
         '<button class="btn btn-primary" data-start>Старт</button>' +
         '<button class="btn btn-ghost" data-stop disabled>Стоп</button>' +
-        '<div class="timer" data-timer>' + fmtTime(duration) + '</div>' +
-        '<span class="muted">Следите за жёлтым шариком — даже когда он начнёт менять цвет.</span>' +
+        '<div class="timer" data-timer>—</div>' +
+        '<span class="muted">Следите за жёлтым шариком — он летает и меняет цвет.</span>' +
       '</div>' +
       '<div class="follow-box">' +
         '<canvas class="follow-canvas" data-stage aria-label="Шарики"></canvas>' +
@@ -2230,7 +2230,8 @@
     const msg = body.querySelector('[data-msg]');
 
     let size = 360, dpr = 1, phase = 'idle', t0 = 0, tick = null, raf = null;
-    let balls = [], targetIdx = -1, lastRecolor = 0, ballR = 16;
+    let balls = [], targetIdx = -1, ballR = 16;
+    let lastFrame = 0, tTrack = 0, ansAt = 0, lastRecolor = 0, nextNudge = 0;
 
     function fit() {
       const w = Math.round(stage.clientWidth) || 360;
@@ -2262,10 +2263,76 @@
           pos.push({ x: x, y: y });
         }
       }
-      balls = pos.map(q => ({ x: q.x, y: q.y, color: randColor(true) }));
-      if (!balls.length) balls = [{ x: cx, y: cy, color: '#ffd24a' }];
+      const vbase = size * speedN;
+      balls = pos.map(q => {
+        const a = Math.random() * Math.PI * 2;
+        const sp = vbase * (0.85 + Math.random() * 0.3);
+        return { x: q.x, y: q.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, color: randColor(true) };
+      });
+      if (!balls.length) balls = [{ x: cx, y: cy, vx: 0, vy: 0, color: '#ffd24a' }];
       targetIdx = (Math.random() * balls.length) | 0;
       balls[targetIdx].color = '#ffd24a';
+      lastFrame = 0;
+      tTrack = 0;
+      lastRecolor = 0;
+      nextNudge = 0;
+    }
+
+    function boundaryR() { return size * 0.465 - ballR - 2; }
+
+    // Физика: стенки — зеркальное отражение (угол падения = угол отражения),
+    // шарики — упругие столкновения равных масс (обмен нормальными составляющими).
+    function step(dt) {
+      const cx = size / 2, cy = size / 2;
+      const Rb = boundaryR();
+      for (let i = 0; i < balls.length; i++) {
+        const b = balls[i];
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        const dx = b.x - cx, dy = b.y - cy;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d > Rb && d > 0) {
+          const nx = dx / d, ny = dy / d;
+          const vn = b.vx * nx + b.vy * ny;
+          if (vn > 0) { b.vx -= 2 * vn * nx; b.vy -= 2 * vn * ny; }
+          b.x = cx + nx * Rb;
+          b.y = cy + ny * Rb;
+        }
+      }
+      for (let pass = 0; pass < 2; pass++) {
+        for (let i = 0; i < balls.length; i++) {
+          for (let j = i + 1; j < balls.length; j++) {
+            const a = balls[i], b = balls[j];
+            const dx = b.x - a.x, dy = b.y - a.y;
+            const d = Math.sqrt(dx * dx + dy * dy) || 0.0001;
+            const minD = ballR * 2;
+            if (d < minD) {
+              const nx = dx / d, ny = dy / d;
+              const overlap = (minD - d) / 2;
+              a.x -= nx * overlap; a.y -= ny * overlap;
+              b.x += nx * overlap; b.y += ny * overlap;
+              const vrel = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+              if (vrel > 0) {
+                a.vx -= vrel * nx; a.vy -= vrel * ny;
+                b.vx += vrel * nx; b.vy += vrel * ny;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // Раз в ~секунду случайный шарик слегка меняет направление — «постоянно
+    // меняет направление», и траектории не зацикливаются.
+    function nudge() {
+      if (!balls.length || phase !== 'track') return;
+      const k = (Math.random() * balls.length) | 0;
+      const a = (Math.random() - 0.5) * 1.2;
+      const cs = Math.cos(a), sn = Math.sin(a);
+      const b = balls[k];
+      const vx = b.vx * cs - b.vy * sn;
+      const vy = b.vx * sn + b.vy * cs;
+      b.vx = vx; b.vy = vy;
     }
 
     function draw(now) {
@@ -2298,8 +2365,19 @@
     }
 
     function loop(now) {
-      if (phase !== 'show' && phase !== 'track' && phase !== 'idle') { raf = null; return; }
+      if (phase !== 'show' && phase !== 'track' && phase !== 'idle' && phase !== 'answer') { raf = null; return; }
       if (!body.isConnected) { phase = 'idle'; raf = null; return; }
+      if (phase === 'track') {
+        const dt = Math.min(0.05, Math.max(0, (now - lastFrame) / 1000));
+        lastFrame = now;
+        step(dt);
+        if (now >= nextNudge) {
+          nudge();
+          nextNudge = now + 700 + Math.random() * 800;
+        }
+      } else {
+        lastFrame = now;
+      }
       draw(now);
       raf = requestAnimationFrame(loop);
     }
@@ -2318,72 +2396,96 @@
         : 'готово';
     }
 
-    function finishRound(ok) {
+    function finishRound(result) {
       stopLoop();
       clearInterval(tick);
       tick = null;
       A.wake.release();
-      startBtn.disabled = true;
+      startBtn.disabled = false;   // после финиша «Старт» снова работает
       stopBtn.disabled = true;
       timeEl.classList.remove('danger');
       setPhase('done');
-      const box = resultBox(body, {
-        tone: ok ? 'win' : 'lose',
-        title: ok ? 'Шарик найден!' : 'Не тот шарик',
-        nums: [
-          { v: balls.length, l: 'шариков' },
-          { v: duration + ' с', l: 'следили' },
-          { v: ok ? 'точно' : 'мимо', l: 'ответ' }
-        ],
-        msg: ok
-          ? 'Взгляд держался за целью — это и есть устойчивое внимание.'
-          : 'Шарик менял цвет и ускользнул. Попробуйте ещё раз, не отводя глаз от цели.'
-      });
+      const ok = result === 'ok';
+      const timeout = result === 'timeout';
+      const title = ok ? 'Шарик найден!' : timeout ? 'Не успели' : 'Не тот шарик';
+      const msgText = ok
+        ? 'Взгляд держался за целью — это и есть устойчивое внимание.'
+        : timeout
+          ? 'На ответ было 5 секунд. Попробуйте ещё раз — шарик остановится снова, и будет новый шанс.'
+          : 'Шарик летал и менял цвет, а нужен был тот, за которым следили. Попробуйте ещё раз, не отводя глаз от цели.';
+      const nums = timeout
+        ? [{ v: balls.length, l: 'шариков' }, { v: answerSec + ' с', l: 'на ответ' }]
+        : [{ v: balls.length, l: 'шариков' }, { v: ok ? 'точно' : 'мимо', l: 'ответ' }];
+      const box = resultBox(body, { tone: ok ? 'win' : 'lose', title: title, nums: nums, msg: msgText });
       resultActions(box, () => { body.innerHTML = ''; follow(body, ex, ctx); }, (ok && ctx.next) ? ctx.next : null);
-      ctx.complete({ seconds: duration, found: ok ? 1 : 0, total: 1, errors: ok ? 0 : 1, valid: true }, ex, {});
+      ctx.complete({ seconds: moveSec, found: ok ? 1 : 0, total: 1, errors: result === 'wrong' ? 1 : 0, valid: true, timeout: timeout }, ex, {});
     }
 
     function enterAnswer(now) {
       setPhase('answer');
       phase = 'answer';
-      clearInterval(tick);
-      tick = null;
       stopLoop();
+      ansAt = now;
       // Цвета гасим: ответ — по памяти о месте, а не по цвету.
       balls.forEach(b => { b.color = '#5a6472'; });
       draw(now);
-      timeEl.textContent = '00:00';
-      msg.innerHTML = '<div class="callout"><b>Время вышло!</b> Где был жёлтый шарик? Нажмите на тот шарик, за которым следили.</div>';
+      timeEl.textContent = fmtTime(answerSec);
+      stopBtn.disabled = true;
+      msg.innerHTML = '<div class="callout"><b>Шарики остановились!</b> Где был жёлтый шарик? ' +
+        'У вас ' + answerSec + ' секунд — нажмите на тот шарик, за которым следили.</div>';
+      // Отдельный обратный отсчёт на ответ.
+      clearInterval(tick);
+      tick = every(() => {
+        if (phase !== 'answer') return;
+        const left = Math.max(0, answerSec - (performance.now() - ansAt) / 1000);
+        timeEl.textContent = fmtTime(left);
+        timeEl.classList.toggle('danger', left <= 2);
+        if (left <= 0) finishRound('timeout');
+      }, 100);
     }
 
     function startRound() {
       if (phase === 'show' || phase === 'track' || phase === 'answer') return;
+      body.querySelectorAll('.result').forEach(el => el.remove());
       fit();
       buildField();
       setPhase('show');
       A.wake.request();
       startBtn.disabled = true;
       stopBtn.disabled = false;
+      timeEl.textContent = '—';
       timeEl.classList.remove('danger');
       msg.innerHTML = '';
-      lastRecolor = 0;
       t0 = performance.now();
+      lastFrame = t0;
       draw(t0);
       stopLoop();
       raf = requestAnimationFrame(loop);
       clearInterval(tick);
       tick = every(() => {
-        if (phase !== 'show' && phase !== 'track') return;
-        const elapsed = (performance.now() - t0) / 1000;
-        const left = Math.max(0, duration - elapsed);
-        timeEl.textContent = fmtTime(left);
-        timeEl.classList.toggle('danger', left <= 5);
-        if (phase === 'show' && elapsed * 1000 >= showMs) { setPhase('track'); lastRecolor = elapsed; }
-        if (phase === 'track' && elapsed - lastRecolor >= interval / 1000) {
-          lastRecolor = elapsed;
-          balls.forEach(b => { b.color = randColor(false); });
+        const now = performance.now();
+        if (phase === 'show') {
+          if (now - t0 >= showMs) {
+            setPhase('track');
+            phase = 'track';
+            tTrack = now;
+            lastFrame = now;
+            lastRecolor = 0;
+            nextNudge = now + 700 + Math.random() * 800;
+            // Сразу убираем жёлтый: дальше цвет цели не подсказывает.
+            balls.forEach(b => { b.color = randColor(false); });
+            draw(now);
+          }
+          return;
         }
-        if (left <= 0) enterAnswer(performance.now());
+        if (phase === 'track') {
+          const trackElapsed = (now - tTrack) / 1000;
+          if (trackElapsed - lastRecolor >= interval / 1000) {
+            lastRecolor = trackElapsed;
+            balls.forEach(b => { b.color = randColor(false); });
+          }
+          if (trackElapsed >= moveSec) enterAnswer(now);
+        }
       }, 100);
     }
 
@@ -2397,9 +2499,9 @@
       stopBtn.disabled = true;
       startBtn.disabled = false;
       timeEl.classList.remove('danger');
-      timeEl.textContent = fmtTime(duration);
+      timeEl.textContent = '—';
       msg.innerHTML = '<div class="callout"><b>Остановлено</b>Нажмите «Старт», чтобы попробовать снова.</div>';
-      balls.forEach((b, i) => { b.color = i === targetIdx ? '#ffd24a' : randColor(true); });
+      buildField();
       draw(performance.now());
     });
 
@@ -2417,13 +2519,13 @@
       }
       const hitR = ballR + Math.max(10, size * 0.02);
       if (best < 0 || bestD > hitR * hitR) return;
-      finishRound(best === targetIdx);
+      finishRound(best === targetIdx ? 'ok' : 'wrong');
     });
 
     // Отладочный доступ для автотестов (на игру не влияет).
     stage._dbg = function () {
       return {
-        balls: balls.map(b => ({ x: b.x, y: b.y, color: b.color })),
+        balls: balls.map(b => ({ x: b.x, y: b.y, vx: b.vx, vy: b.vy, color: b.color })),
         target: targetIdx, size: size, phase: phase, ballR: ballR
       };
     };
@@ -2435,7 +2537,8 @@
     buildField();
     draw(performance.now());
     msg.innerHTML = '<div class="callout"><b>Готовы?</b> Запомните жёлтый шарик. ' +
-      'Потом все шарики начнут менять цвет — не теряйте цель взглядом.</div>';
+      'Потом он полетит по кругу, будет сталкиваться с другими и менять цвет. ' +
+      'Когда шарики остановятся — 5 секунд, чтобы нажать на него.</div>';
   }
 
   /* ------------------------------- rush ------------------------------- */
