@@ -74,6 +74,10 @@ button{font:inherit;color:inherit}
   cursor:pointer;font-weight:800;color:var(--muted)
 }
 .icon-btn:hover{border-color:var(--accent);color:var(--accent)}
+/* Кнопка звука в шапке: значок динамика; при выключенном звуке бледный. */
+.sound-btn{display:grid;place-items:center;padding:0}
+.sound-btn span{font-size:15px;line-height:1}
+.sound-btn.sound-off{opacity:.55}
 .muted{color:var(--muted)}
 
 /* ---------- layout ---------- */
@@ -631,7 +635,11 @@ button,.opt,.day,label{touch-action:manipulation}
 [data-theme="paper"]{--accent:#2f5fe0;--accent-2:#1d47bd}
 
 /* Полоса «как устроен день» */
-.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;flex:1;min-width:0}
+/* flex-basis 420px: раньше flex:1 + min-width:0 позволял блоку встать в одну
+   строку с заголовком «Как устроен день» и сжаться до ~50 px — на телефоне
+   текст шёл по одной букве в столбик. Теперь на узком экране блок переносится
+   на отдельную строку во всю ширину. */
+.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;flex:1 1 420px;min-width:0}
 .flow-step{display:flex;gap:10px;align-items:flex-start;min-width:0}
 .flow-step > div{min-width:0}
 .flow-step b,.flow-step span{overflow-wrap:anywhere}

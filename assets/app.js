@@ -434,6 +434,12 @@
         complete(result, exx, extra) {
           const merged = Object.assign({}, result || {}, extra || {});
           const r = A.completeExercise(day, idx, exx || ex, merged);
+          // Слышно и видно: упражнение урока засчитано — фанфары и салют.
+          if (A.sound) {
+            if (r && r.failed) A.sound.wrong();
+            else A.sound.win();
+          }
+          if (!(r && r.failed) && A.confetti) A.confetti(90);
           if (r && r.failed) {
             card.classList.remove('done');
             card.querySelector('.xp').textContent = '+' + ex.xp + ' XP';
@@ -1000,7 +1006,7 @@
             rings: [{ count: 4, period: 40, dir: 1 }, { count: 6, period: 48, dir: -1 }, { count: 10, period: 56, dir: 1 }] } },
           { name: '1–30', type: 'rings', xp: 20, base: 55, params: { total: 30,
             rings: [{ count: 6, period: 34, dir: 1 }, { count: 10, period: 42, dir: -1 }, { count: 14, period: 50, dir: 1 }], dirEvery: 12 } },
-          { name: '1–40', type: 'rings', xp: 25, base: 65, params: { total: 40,
+          { name: '1–40', type: 'rings', xp: 25, base: 85, params: { total: 40,
             rings: [{ count: 6, period: 30, dir: 1 }, { count: 10, period: 38, dir: -1 }, { count: 12, period: 46, dir: 1 }, { count: 12, period: 54, dir: -1 }], dirEvery: 10 } },
           { name: '1–40 · вихрь', type: 'rings', xp: 30, base: 75, params: { total: 40,
             rings: [{ count: 6, period: 18, dir: 1 }, { count: 10, period: 22, dir: -1 }, { count: 12, period: 26, dir: 1 }, { count: 12, period: 30, dir: -1 }], dirEvery: 6 } }
@@ -1027,7 +1033,8 @@
           { name: '8 шариков', type: 'follow', xp: 15, base: 10, params: { balls: 8, interval: 1000, speed: 0.24 } },
           { name: '10 шариков', type: 'follow', xp: 20, base: 12, params: { balls: 10, interval: 800, speed: 0.30 } },
           { name: '12 шариков', type: 'follow', xp: 25, base: 14, params: { balls: 12, interval: 650, speed: 0.36 } },
-          { name: '16 шариков', type: 'follow', xp: 30, base: 16, params: { balls: 16, interval: 500, speed: 0.42 } }
+          { name: '16 шариков', type: 'follow', xp: 30, base: 16, params: { balls: 16, interval: 500, speed: 0.42 } },
+          { name: '20 шариков', type: 'follow', xp: 35, base: 18, params: { balls: 20, interval: 450, speed: 0.46 } }
         ] },
       { id: 'rush', title: 'Скоростной разгон', icon: 'rush',
         desc: 'Слова мелькают в центре, темп растёт от 250 до 750 сл/мин. Не успеваете — жмите «Сбился»; дочитали — ответьте на вопросы.',
@@ -1228,6 +1235,13 @@
         else pass = true;
 
         const st = A.state;
+        // Слышно и видно: успех — фанфары и салют (в том числе при повторе),
+        // провал — короткий мягкий сигнал. Всё подчиняется кнопке звука в шапке.
+        if (A.sound) {
+          if (pass) A.sound.win();
+          else A.sound.wrong();
+        }
+        if (pass) A.confetti(80);
         if (pass) {
           if (st.trainAccel) {
             st.trainBoost[track.id] = Math.max(0.6, Math.round((st.trainBoost[track.id] || 1) * 0.9 * 100) / 100);
@@ -2107,6 +2121,25 @@
   if (!location.hash) location.hash = '#/home';
   window.addEventListener('hashchange', render);
   document.getElementById('btn-help').addEventListener('click', helpModal);
+  /* Кнопка звука в шапке: единый переключатель для всех тренажёров. */
+  const soundBtn = document.getElementById('btn-sound');
+  function syncSoundBtn() {
+    if (!soundBtn) return;
+    const on = A.sound.on;
+    const ico = document.getElementById('sound-ico');
+    if (ico) ico.textContent = on ? '🔊' : '🔇';
+    soundBtn.title = on ? 'Звук: вкл — нажмите, чтобы выключить' : 'Звук: выкл — нажмите, чтобы включить';
+    soundBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    soundBtn.classList.toggle('sound-off', !on);
+  }
+  if (soundBtn) {
+    soundBtn.addEventListener('click', () => {
+      const on = A.sound.toggle();
+      syncSoundBtn();
+      if (on) A.sound.tick(1);
+    });
+  }
+  syncSoundBtn();
   const settBtn0 = document.getElementById('btn-settings');
   if (settBtn0) settBtn0.addEventListener('click', () => { location.hash = '#/settings'; });
   render();

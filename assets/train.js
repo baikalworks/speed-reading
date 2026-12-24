@@ -13,43 +13,30 @@
     timers.length = 0;
   }
 
-  let actx = null;
+  /* Все звуки идут через A.sound: переключатель в шапке выключает их разом. */
   function metroClick(accent) {
-    try {
-      if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
-      if (actx.state === 'suspended') actx.resume();
-      const t = actx.currentTime;
-      const o = actx.createOscillator();
-      const g = actx.createGain();
-      o.type = 'sine';
-      o.frequency.value = accent ? 620 : 880;
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.035, t + 0.006);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
-      o.connect(g);
-      g.connect(actx.destination);
-      o.start(t);
-      o.stop(t + 0.06);
-    } catch (e) { /* звук недоступен */ }
+    if (!A.sound || !A.sound.on) return;
+    const c = A.sound.ensure();
+    if (!c) return;
+    A.sound.tone(accent ? 620 : 880, c.currentTime, 0.06, 0.035, 'sine');
   }
 
   function beep(freq, dur, gain) {
-    try {
-      if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
-      if (actx.state === 'suspended') actx.resume();
-      const t = actx.currentTime;
-      const o = actx.createOscillator();
-      const g = actx.createGain();
-      o.type = 'sine';
-      o.frequency.value = freq;
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(gain || 0.06, t + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + (dur || 0.1));
-      o.connect(g);
-      g.connect(actx.destination);
-      o.start(t);
-      o.stop(t + (dur || 0.1) + 0.02);
-    } catch (e) { /* без звука */ }
+    if (!A.sound || !A.sound.on) return;
+    const c = A.sound.ensure();
+    if (!c) return;
+    A.sound.tone(freq, c.currentTime + 0.01, dur || 0.1, gain || 0.06, 'sine');
+  }
+
+  /* Тик на последних секундах: один короткий звук на каждую секунду. */
+  function tickDanger(timeEl, left) {
+    if (!timeEl) return;
+    if (left > 5) { timeEl.__tickSec = 0; return; }
+    const sec = Math.ceil(left);
+    if (sec > 0 && sec !== timeEl.__tickSec) {
+      timeEl.__tickSec = sec;
+      if (A.sound) A.sound.tick(sec);
+    }
   }
 
   function el(tag, cls, html) {
@@ -150,6 +137,14 @@
       });
       wrap.querySelector('[data-check]').style.display = 'none';
       wrap.querySelector('[data-count]').textContent = 'Правильно: ' + score + ' из ' + questions.length;
+      // Слышно и видно: все верно — фанфары и салют; есть ошибки — мягкий сигнал.
+      const allRight = questions.length > 0 && score === questions.length;
+      if (allRight) {
+        if (A.sound) A.sound.win();
+        if (A.confetti) A.confetti(110);
+      } else if (A.sound) {
+        A.sound.wrong();
+      }
       // Явный итог под вопросами: понятно, сколько верно и что дальше.
       const sum = el('div', 'quiz-sum ' + (score === questions.length ? 'allright' : ''));
       sum.style.cssText = 'margin-top:14px;padding:12px 14px;border-radius:12px;font-weight:700;' +
@@ -819,6 +814,8 @@
         '<button class="btn btn-primary" data-start>Старт · ' + limit + ' с</button>' +
         '<button class="btn btn-ghost" data-finish disabled>Готово</button>' +
         '<button class="btn btn-ghost" data-restart>Заново</button>' +
+        // «Далее» в панели управления: после успешного чтения сразу на следующий уровень.
+        (ctx.next ? '<button class="btn btn-primary" data-next disabled>Далее →</button>' : '') +
         '<div class="timer" data-timer>' + fmtTime(limit) + '</div>' +
         '<span class="muted" data-hint>Прочитайте текст за ' + limit + ' секунд. Нажмите «Готово», когда дочитаете.</span>' +
       '</div>' +
@@ -831,7 +828,21 @@
     const startBtn = body.querySelector('[data-start]');
     const finBtn = body.querySelector('[data-finish]');
     const restartBtn = body.querySelector('[data-restart]');
+    const nextBtn = body.querySelector('[data-next]');
     let t0 = 0, tick = null, finished = false, lastBeep = 99;
+
+    function retryTimed() {
+      clearInterval(tick);
+      A.wake.release();
+      body.innerHTML = '';
+      timedread(body, ex, ctx);
+    }
+    if (nextBtn) nextBtn.addEventListener('click', () => {
+      if (!ctx.next || nextBtn.disabled) return;
+      clearInterval(tick);
+      A.wake.release();
+      ctx.next();
+    });
 
     restartBtn.addEventListener('click', () => {
       clearInterval(tick);
@@ -856,11 +867,7 @@
         const left = Math.max(0, limit - (performance.now() - t0) / 1000);
         timerEl.textContent = fmtTime(left);
         timerEl.classList.toggle('danger', left <= 5);
-        const secLeft = Math.ceil(left);
-        if (left <= 5 && secLeft !== lastBeep) {
-          lastBeep = secLeft;
-          if (secLeft > 0) beep(secLeft === 1 ? 1200 : 880, 0.09, 0.05);
-        }
+        tickDanger(timerEl, left);
         if (left <= 0) finish(true);
       }, 100);
       timers.push(tick);
@@ -880,12 +887,13 @@
       const qhost = body.querySelector('[data-q]');
 
       if (timeout) {
-        resultBox(body, {
+        const tbox = resultBox(body, {
           tone: 'lose',
           title: 'Время вышло',
           nums: [{ v: limit + ' с', l: 'лимит' }, { v: Math.round(words / (sec / 60)), l: 'темп' }],
           msg: 'Не успели дочитать — попробуйте ещё раз или отключите ускорение.'
         });
+        resultActions(tbox, retryTimed);
         ctx.complete({ wpm: Math.round(words / (sec / 60)), comp: 0, pass: false, timeout: true, seconds: Math.round(sec) }, ex, {});
         return;
       }
@@ -895,17 +903,18 @@
       // нельзя — результат ниже предела считается нечестным и не засчитывается.
       const honest = sec >= Math.min(limit * 0.35, 12);
       if (!honest) {
-        resultBox(body, {
+        const tbox = resultBox(body, {
           tone: 'lose',
           title: 'Слишком быстро для честного замера',
           nums: [{ v: Math.round(sec) + ' с', l: 'время' }, { v: words, l: 'слов в тексте' }],
           msg: 'Прочитайте текст полностью и только потом нажимайте «Готово». ' +
                'Результат не записан, попробуйте снова.'
         });
+        resultActions(tbox, retryTimed);
         ctx.complete({ wpm: wpm, comp: null, pass: false, tooFast: true, seconds: Math.round(sec) }, ex, {});
         return;
       }
-      resultBox(body, {
+      const box = resultBox(body, {
         tone: 'win',
         title: 'Успели прочитать',
         nums: [
@@ -915,6 +924,10 @@
         ],
         msg: heapLeft(limit - sec) + ' В следующий раз лимит будет меньше — так растёт темп.'
       });
+      // Успех: «Повторить» и «Далее» в результате + активная «Далее» в панели.
+      const onNext = ctx.next ? () => { ctx.next(); } : null;
+      resultActions(box, retryTimed, onNext);
+      if (nextBtn) nextBtn.disabled = false;
       ctx.complete({ wpm: wpm, comp: null, pass: true, seconds: Math.round(sec) }, ex, {});
     }
 
@@ -1040,11 +1053,7 @@
         const left = Math.max(0, limit - elapsed);
         timerEl.textContent = fmtTime(left);
         timerEl.classList.toggle('danger', left <= 5);
-        const secLeft = Math.ceil(left);
-        if (left <= 5 && secLeft !== lastBeep) {
-          lastBeep = secLeft;
-          if (secLeft > 0) beep(secLeft === 1 ? 1200 : 880, 0.09, 0.05);
-        }
+        tickDanger(timerEl, left);
         const idx = Math.min(lines.length - 1, Math.floor(elapsed / perLine));
         if (idx !== shown) {
           shown = idx;
@@ -1307,6 +1316,7 @@
           const left = Math.max(0, limit - (performance.now() - t0) / 1000);
           timeEl.textContent = fmtTime(left);
           timeEl.classList.toggle('danger', left <= 5);
+          tickDanger(timeEl, left);
           if (left <= 0 && started) finishAll(limit, true);
         } else {
           timeEl.textContent = fmtTime((performance.now() - t0) / 1000);
@@ -1563,6 +1573,7 @@
         const left = Math.max(0, limit - (performance.now() - t0) / 1000);
         timeEl.textContent = fmtTime(left);
         timeEl.classList.toggle('danger', left <= 5);
+        tickDanger(timeEl, left);
         if (left <= 0 && started) finishAll(limit, true);
       }, 200);
       timers.push(tick);
@@ -1839,6 +1850,7 @@
         const left = Math.max(0, limit - (performance.now() - t0) / 1000);
         timeEl.textContent = fmtTime(left);
         timeEl.classList.toggle('danger', left <= 5);
+        tickDanger(timeEl, left);
         if (left <= 0 && started) finishAll(limit, true);
       }, 200);
       raf = requestAnimationFrame(loop);
@@ -2121,6 +2133,7 @@
         const left = Math.max(0, limit - (performance.now() - t0) / 1000);
         timeEl.textContent = fmtTime(left);
         timeEl.classList.toggle('danger', left <= 5);
+        tickDanger(timeEl, left);
         if (left <= 0 && started) finishAll(performance.now(), true);
       }, 200);
       raf = requestAnimationFrame(loop);
@@ -2211,6 +2224,8 @@
         '<button class="btn btn-ghost" data-stop disabled>Стоп</button>' +
         '<div class="timer" data-timer>—</div>' +
         '<span class="muted">Следите за жёлтым шариком — он летает и меняет цвет.</span>' +
+        '<label class="switch" title="Шарики постепенно разгоняются к концу полёта; за успешный проход с этой опцией — +50% XP">' +
+          '<input type="checkbox" data-faccel' + (A.state && A.state.followAccel ? ' checked' : '') + '> Ускорение ×2 </label>' +
       '</div>' +
       '<div class="follow-box">' +
         '<canvas class="follow-canvas" data-stage aria-label="Шарики"></canvas>' +
@@ -2228,10 +2243,16 @@
     const timeEl = body.querySelector('[data-timer]');
     const phaseEl = body.querySelector('[data-phase]');
     const msg = body.querySelector('[data-msg]');
+    const accelBox = body.querySelector('[data-faccel]');
+    if (accelBox) accelBox.addEventListener('change', () => {
+      A.state.followAccel = accelBox.checked;
+      A.save();
+    });
 
     let size = 360, dpr = 1, phase = 'idle', t0 = 0, tick = null, raf = null;
     let balls = [], targetIdx = -1, ballR = 16;
     let lastFrame = 0, tTrack = 0, ansAt = 0, lastRecolor = 0, nextNudge = 0;
+    let chosenIdx = -1, appliedMul = 1;
 
     function fit() {
       const w = Math.round(stage.clientWidth) || 360;
@@ -2343,21 +2364,23 @@
       c2.lineWidth = Math.max(1.5, size * 0.005);
       c2.stroke();
       const highlight = phase === 'idle' || phase === 'show';
+      const doneView = phase === 'done';
       balls.forEach((b, i) => {
         const isT = i === targetIdx;
         c2.save();
         if (highlight && isT) { c2.shadowColor = '#ffd24a'; c2.shadowBlur = size * 0.06; }
+        else if (doneView && isT) { c2.shadowColor = '#3ee08a'; c2.shadowBlur = size * 0.09; }
         else { c2.shadowColor = b.color; c2.shadowBlur = size * 0.015; }
         c2.beginPath();
         c2.arc(b.x, b.y, ballR, 0, Math.PI * 2);
         c2.fillStyle = b.color;
         c2.fill();
         c2.restore();
-        if (highlight && isT) {
-          const pulse = 0.5 + 0.5 * Math.sin(now / 170);
+        if ((highlight || doneView) && isT) {
+          const pulse = doneView ? 1 : 0.5 + 0.5 * Math.sin(now / 170);
           c2.beginPath();
           c2.arc(b.x, b.y, ballR + 6 + pulse * 5, 0, Math.PI * 2);
-          c2.strokeStyle = 'rgba(255,210,74,.9)';
+          c2.strokeStyle = doneView ? 'rgba(62,224,138,.95)' : 'rgba(255,210,74,.9)';
           c2.lineWidth = 2;
           c2.stroke();
         }
@@ -2404,21 +2427,41 @@
       startBtn.disabled = false;   // после финиша «Старт» снова работает
       stopBtn.disabled = true;
       timeEl.classList.remove('danger');
-      setPhase('done');
       const ok = result === 'ok';
       const timeout = result === 'timeout';
+      // Наглядно показываем ответ: правильный шарик — ярко-зелёный с ореолом,
+      // остальные остаются серыми; ошибочно выбранный — красный.
+      balls.forEach((b, i) => { b.color = i === targetIdx ? '#3ee08a' : '#5a6472'; });
+      if (result === 'wrong' && chosenIdx >= 0 && chosenIdx !== targetIdx) balls[chosenIdx].color = '#ff6b6b';
+      setPhase('done');
+      draw(performance.now());
       const title = ok ? 'Шарик найден!' : timeout ? 'Не успели' : 'Не тот шарик';
-      const msgText = ok
+      const baseMsg = ok
         ? 'Взгляд держался за целью — это и есть устойчивое внимание.'
         : timeout
-          ? 'На ответ было 5 секунд. Попробуйте ещё раз — шарик остановится снова, и будет новый шанс.'
-          : 'Шарик летал и менял цвет, а нужен был тот, за которым следили. Попробуйте ещё раз, не отводя глаз от цели.';
+          ? 'На ответ было ' + answerSec + ' секунд. Правильный шарик подсвечен зелёным — в следующий раз успейте нажать.'
+          : 'Нужен был тот шарик, за которым следили, — он подсвечен зелёным, ваш выбор красным. Попробуйте ещё раз, не отводя глаз от цели.';
+      // «Ускорение»: за успешный проход с включённой опцией — +50% опыта (первый зачёт).
+      const accel = !!(A.state && A.state.followAccel);
+      const alreadyDone = !!(A.state && A.state.ex && A.exKey && A.state.ex[A.exKey(0, ctx.idx)]);
+      const baseXp = ex.xp || 0;
+      const bonusXp = accel && ok && !alreadyDone ? Math.round(baseXp * 0.5) : 0;
+      const msgText = baseMsg + (bonusXp > 0 ? ' Бонус за ускорение: +' + bonusXp + ' XP.' : '');
       const nums = timeout
         ? [{ v: balls.length, l: 'шариков' }, { v: answerSec + ' с', l: 'на ответ' }]
         : [{ v: balls.length, l: 'шариков' }, { v: ok ? 'точно' : 'мимо', l: 'ответ' }];
+      if (bonusXp > 0) nums.push({ v: '+' + bonusXp + ' XP', l: 'бонус за ускорение' });
       const box = resultBox(body, { tone: ok ? 'win' : 'lose', title: title, nums: nums, msg: msgText });
+      // Крупное сообщение рядом с полем — видно сразу, без прокрутки.
+      msg.innerHTML = ok
+        ? '<div class="callout" style="border-color:var(--green);background:var(--green-soft)"><b>✓ Верно!</b> Это был тот самый шарик — он подсвечен зелёным.</div>'
+        : timeout
+          ? '<div class="callout"><b>Время вышло.</b> Правильный шарик подсвечен зелёным.</div>'
+          : '<div class="callout" style="border-color:#f3b4ae;background:#fef3f2"><b>✗ Не тот шарик.</b> Правильный подсвечен зелёным, ваш выбор — красным.</div>';
       resultActions(box, () => { body.innerHTML = ''; follow(body, ex, ctx); }, (ok && ctx.next) ? ctx.next : null);
-      ctx.complete({ seconds: moveSec, found: ok ? 1 : 0, total: 1, errors: result === 'wrong' ? 1 : 0, valid: true, timeout: timeout }, ex, {});
+      try { box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { /* noop */ }
+      const exx = bonusXp ? Object.assign({}, ex, { xp: baseXp + bonusXp, title: ex.title + ' · ускорение +50% XP' }) : ex;
+      ctx.complete({ seconds: moveSec, found: ok ? 1 : 0, total: 1, errors: result === 'wrong' ? 1 : 0, valid: true, timeout: timeout }, exx, {});
     }
 
     function enterAnswer(now) {
@@ -2429,6 +2472,7 @@
       // Цвета гасим: ответ — по памяти о месте, а не по цвету.
       balls.forEach(b => { b.color = '#5a6472'; });
       draw(now);
+      timeEl.__tickSec = 0;
       timeEl.textContent = fmtTime(answerSec);
       stopBtn.disabled = true;
       msg.innerHTML = '<div class="callout"><b>Шарики остановились!</b> Где был жёлтый шарик? ' +
@@ -2440,6 +2484,8 @@
         const left = Math.max(0, answerSec - (performance.now() - ansAt) / 1000);
         timeEl.textContent = fmtTime(left);
         timeEl.classList.toggle('danger', left <= 2);
+        tickDanger(timeEl, left);
+        if (phaseEl) phaseEl.textContent = 'ищите шарик — ' + fmtTime(left);
         if (left <= 0) finishRound('timeout');
       }, 100);
     }
@@ -2447,6 +2493,8 @@
     function startRound() {
       if (phase === 'show' || phase === 'track' || phase === 'answer') return;
       body.querySelectorAll('.result').forEach(el => el.remove());
+      chosenIdx = -1;
+      appliedMul = 1;
       fit();
       buildField();
       setPhase('show');
@@ -2484,6 +2532,14 @@
             lastRecolor = trackElapsed;
             balls.forEach(b => { b.color = randColor(false); });
           }
+          // «Ускорение» по градиенту: к концу полёта скорость шариков растёт ×1 → ×2.
+          const wantMul = (A.state && A.state.followAccel)
+            ? Math.pow(2, Math.min(1, trackElapsed / Math.max(0.1, moveSec))) : 1;
+          if (Math.abs(wantMul - appliedMul) > 0.0005) {
+            const ratio = wantMul / appliedMul;
+            balls.forEach(b => { b.vx *= ratio; b.vy *= ratio; });
+            appliedMul = wantMul;
+          }
           if (trackElapsed >= moveSec) enterAnswer(now);
         }
       }, 100);
@@ -2519,6 +2575,7 @@
       }
       const hitR = ballR + Math.max(10, size * 0.02);
       if (best < 0 || bestD > hitR * hitR) return;
+      chosenIdx = best;
       finishRound(best === targetIdx ? 'ok' : 'wrong');
     });
 
@@ -2526,7 +2583,8 @@
     stage._dbg = function () {
       return {
         balls: balls.map(b => ({ x: b.x, y: b.y, vx: b.vx, vy: b.vy, color: b.color })),
-        target: targetIdx, size: size, phase: phase, ballR: ballR
+        target: targetIdx, size: size, phase: phase, ballR: ballR,
+        chosen: chosenIdx, accel: !!(A.state && A.state.followAccel), mul: appliedMul
       };
     };
 
@@ -2768,6 +2826,7 @@
         timerEl.textContent = limit ? fmtTime(left) : fmtTime(left);
         if (limit) {
           timerEl.classList.toggle('danger', left <= 5);
+          tickDanger(timerEl, left);
           if (left <= 0) finish(true);
         }
       }, 200);

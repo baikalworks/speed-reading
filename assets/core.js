@@ -4,8 +4,8 @@
 
   const COURSE = window.COURSE;
   const KEY = 'speedread14_v1';
-  const VERSION = '1.18.2';
-  const VERSION_DATE = '22.12.2026';
+  const VERSION = '1.19.0';
+  const VERSION_DATE = '24.12.2026';
 
   const RANKS = COURSE.ranks;
   const ACH = COURSE.achievements;
@@ -438,6 +438,69 @@
     return close;
   }
 
+  /* ------------------------------- звук ------------------------------- */
+  /* Короткие синтезированные сигналы (WebAudio): фанфары за успех, мягкий
+     сигнал ошибки, «тик» на последних секундах. Звук по умолчанию включён;
+     выключение сохраняется в localStorage('sr14_sound') = '0'. */
+  const sound = {
+    ctx: null,
+    on: (() => { try { return localStorage.getItem('sr14_sound') !== '0'; } catch (e) { return true; } })(),
+    ensure() {
+      if (!this.on) return null;
+      try {
+        if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+        return this.ctx;
+      } catch (e) { return null; }
+    },
+    setOn(v) {
+      this.on = !!v;
+      try { localStorage.setItem('sr14_sound', this.on ? '1' : '0'); } catch (e) { /* noop */ }
+      if (!this.on) { try { if (this.ctx) this.ctx.suspend(); } catch (e) { /* noop */ } }
+    },
+    toggle() { this.setOn(!this.on); return this.on; },
+    tone(freq, at, dur, gain, type) {
+      const c = this.ensure();
+      if (!c) return;
+      try {
+        const o = c.createOscillator(), g = c.createGain();
+        o.type = type || 'sine';
+        o.frequency.setValueAtTime(freq, at);
+        g.gain.setValueAtTime(0.0001, at);
+        g.gain.exponentialRampToValueAtTime(gain || 0.06, at + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+        o.connect(g); g.connect(c.destination);
+        o.start(at); o.stop(at + dur + 0.04);
+      } catch (e) { /* noop */ }
+    },
+    /* Фанфары: мажорное арпеджио и финальный аккорд. */
+    win() {
+      const c = this.ensure();
+      if (!c) return;
+      const t = c.currentTime + 0.02;
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this.tone(f, t + i * 0.11, 0.22, 0.085, 'triangle'));
+      this.tone(1318.5, t + 0.46, 0.55, 0.075, 'triangle');
+      this.tone(659.25, t + 0.46, 0.55, 0.04, 'sine');
+      this.tone(783.99, t + 0.46, 0.55, 0.04, 'sine');
+    },
+    /* Мягкий сигнал ошибки — две нисходящие ноты. */
+    wrong() {
+      const c = this.ensure();
+      if (!c) return;
+      const t = c.currentTime + 0.02;
+      this.tone(311.1, t, 0.18, 0.06, 'sine');
+      this.tone(246.9, t + 0.16, 0.28, 0.06, 'sine');
+    },
+    /* Тик на последних секундах: к нулю тон выше. */
+    tick(secLeft) {
+      const c = this.ensure();
+      if (!c) return;
+      const t = c.currentTime + 0.01;
+      const f = 700 + (5 - Math.max(1, Math.min(5, secLeft || 5))) * 120;
+      this.tone(f, t, 0.09, 0.07, 'square');
+    }
+  };
+
   /* ------------------------------ exports ----------------------------- */
   window.App = {
     COURSE, RANKS, ACH, ACH_ICON, VERSION, VERSION_DATE,
@@ -453,7 +516,7 @@
     },
     rankOf, addXP, unlock, checkAchievements,
     pushMeasure, completeExercise, completeQuiz, completeLesson, lessonReady, exKey,
-    renderHud, toast, confetti, modal, wake
+    renderHud, toast, confetti, modal, wake, sound
   };
 })();
 

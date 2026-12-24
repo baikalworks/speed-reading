@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="ru" data-theme="paper">
 <head>
 <meta charset="utf-8">
@@ -30,7 +30,7 @@ window.addEventListener('error', function (e) {
   d.textContent += ' | ' + (e.message || 'error') + ' @ ' + (e.filename || '') + ':' + (e.lineno || 0);
 });
 </script>
-<link rel="stylesheet" href="assets/app.css?v=1.18.2">
+<link rel="stylesheet" href="assets/app.css?v=1.19.0">
 </head>
 <body>
 
@@ -71,6 +71,7 @@ window.addEventListener('error', function (e) {
       </svg>
       <span class="mode-label">Детский</span>
     </button>
+    <button id="btn-sound" class="icon-btn sound-btn" title="Звук: вкл" aria-label="Звук" aria-pressed="true"><span id="sound-ico">🔊</span></button>
     <button id="btn-settings" class="icon-btn" title="Настройки: тема, время, доступ к дням" aria-label="Настройки">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
@@ -95,12 +96,12 @@ window.addEventListener('error', function (e) {
 <canvas id="fx"></canvas>
 <div id="modal-root"></div>
 
-<script src="assets/data.js?v=1.18.2"></script>
-<script src="assets/text_questions.js?v=1.18.2"></script>
-<script src="assets/kids_quest.js?v=1.18.2"></script>
-<script src="assets/audio/theory.js?v=1.18.2"></script>
-<script src="assets/core.js?v=1.18.2"></script>
-<script src="assets/train.js?v=1.18.2"></script>
-<script src="assets/app.js?v=1.18.2"></script>
+<script src="assets/data.js?v=1.19.0"></script>
+<script src="assets/text_questions.js?v=1.19.0"></script>
+<script src="assets/kids_quest.js?v=1.19.0"></script>
+<script src="assets/audio/theory.js?v=1.19.0"></script>
+<script src="assets/core.js?v=1.19.0"></script>
+<script src="assets/train.js?v=1.19.0"></script>
+<script src="assets/app.js?v=1.19.0"></script>
 </body>
 </html>
