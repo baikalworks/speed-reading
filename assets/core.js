@@ -4,8 +4,8 @@
 
   const COURSE = window.COURSE;
   const KEY = 'speedread14_v1';
-  const VERSION = '1.19.0';
-  const VERSION_DATE = '24.12.2026';
+  const VERSION = '1.20.0';
+  const VERSION_DATE = '25.12.2026';
 
   const RANKS = COURSE.ranks;
   const ACH = COURSE.achievements;
@@ -144,6 +144,8 @@
     try {
       localStorage.setItem(KEY, JSON.stringify(state));
       backup();
+      // Дублируем прогресс в файл на диске (если автосохранение включено).
+      try { autoBackup.schedule(); } catch (e) { /* noop */ }
     } catch (e) {
       memoryOnly = true;
       // Место кончилось: чистим старые копии и пробуем ещё раз.
@@ -501,6 +503,126 @@
     }
   };
 
+  /* ------------------- автосохранение прогресса в файл ------------------ */
+  /* localStorage может стереть очистка браузера («Cookies и данные сайтов»).
+     Три резервные копии лежат там же и стираются вместе с ним. Поэтому умеем
+     дублировать прогресс в обычный файл на диске (File System Access API,
+     Chrome/Edge на компьютере): файл переживает очистку данных сайта.
+     Ссылку на файл (FileSystemFileHandle) храним в IndexedDB. */
+  function idbOpen() {
+    return new Promise((resolve, reject) => {
+      try {
+        const req = indexedDB.open('sr14_fs', 1);
+        req.onupgradeneeded = () => { try { req.result.createObjectStore('kv'); } catch (e) {} };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error || new Error('indexedDB'));
+      } catch (e) { reject(e); }
+    });
+  }
+  async function idbGet(key) {
+    try {
+      const db = await idbOpen();
+      return await new Promise((resolve) => {
+        const tx = db.transaction('kv', 'readonly');
+        const r = tx.objectStore('kv').get(key);
+        r.onsuccess = () => resolve(r.result || null);
+        r.onerror = () => resolve(null);
+      });
+    } catch (e) { return null; }
+  }
+  async function idbSet(key, val) {
+    try {
+      const db = await idbOpen();
+      await new Promise((resolve) => {
+        const tx = db.transaction('kv', 'readwrite');
+        tx.objectStore('kv').put(val, key);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      });
+    } catch (e) { /* noop */ }
+  }
+
+  const autoBackup = {
+    handle: null,
+    supported: typeof window !== 'undefined' && typeof window.showSaveFilePicker === 'function',
+    timer: 0,
+    lastAt: null,
+    _armed: false,
+    async init() {
+      if (!this.supported) return;
+      this.handle = await idbGet('backupHandle');
+    },
+    async pick() {
+      if (!this.supported) throw new Error('Браузер не поддерживает автосохранение в файл');
+      const h = await window.showSaveFilePicker({
+        suggestedName: 'skorochtenie-progress.json',
+        types: [{ description: 'Прогресс курса', accept: { 'application/json': ['.json'] } }]
+      });
+      this.handle = h;
+      await idbSet('backupHandle', h);
+      await this.writeNow();
+      return h;
+    },
+    payload() {
+      return {
+        app: 'Скорочтение за 14 дней', version: VERSION,
+        exported: new Date().toISOString(),
+        xp: state.xp || 0, daysDone: Object.keys(state.days || {}).length,
+        state: state
+      };
+    },
+    async writeNow() {
+      if (!this.handle) return false;
+      try {
+        const perm = await this.handle.queryPermission({ mode: 'readwrite' });
+        if (perm !== 'granted') { this.armPermission(); return false; }
+        const w = await this.handle.createWritable();
+        await w.write(JSON.stringify(this.payload(), null, 2));
+        await w.close();
+        this.lastAt = new Date();
+        return true;
+      } catch (e) { return false; }
+    },
+    schedule() {
+      if (!this.handle) return;
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => { this.writeNow(); }, 1200);
+    },
+    /* После перезапуска браузера доступ к файлу может снова спроситься.
+       Спрашиваем его по следующему клику пользователя (жест нужен по правилам API). */
+    armPermission() {
+      if (this._armed) return;
+      this._armed = true;
+      const fn = async () => {
+        document.removeEventListener('pointerdown', fn, true);
+        this._armed = false;
+        try {
+          const p = await this.handle.queryPermission({ mode: 'readwrite' });
+          if (p === 'granted' || await this.handle.requestPermission({ mode: 'readwrite' }) === 'granted') {
+            this.writeNow();
+          }
+        } catch (e) { /* noop */ }
+      };
+      document.addEventListener('pointerdown', fn, true);
+    },
+    async ensurePermission() {
+      if (!this.handle) return false;
+      try {
+        let p = await this.handle.queryPermission({ mode: 'readwrite' });
+        if (p !== 'granted') p = await this.handle.requestPermission({ mode: 'readwrite' });
+        return p === 'granted';
+      } catch (e) { return false; }
+    },
+    async readBackup() {
+      if (!this.handle) return null;
+      try {
+        const f = await this.handle.getFile();
+        const obj = JSON.parse(await f.text());
+        return obj && obj.state ? obj : null;
+      } catch (e) { return null; }
+    }
+  };
+
   /* ------------------------------ exports ----------------------------- */
   window.App = {
     COURSE, RANKS, ACH, ACH_ICON, VERSION, VERSION_DATE,
@@ -516,7 +638,7 @@
     },
     rankOf, addXP, unlock, checkAchievements,
     pushMeasure, completeExercise, completeQuiz, completeLesson, lessonReady, exKey,
-    renderHud, toast, confetti, modal, wake, sound
+    renderHud, toast, confetti, modal, wake, sound, autoBackup
   };
 })();
 

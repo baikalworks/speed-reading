@@ -806,6 +806,15 @@
   }
 
   /* ------------------------------ настройки ---------------------------- */
+  function autoBackupNote() {
+    const ab = A.autoBackup;
+    if (!ab) return '';
+    if (!ab.supported) return 'Автосохранение в файл доступно в Chrome или Edge на компьютере. На телефоне скачивайте копию кнопкой «Скачать прогресс (JSON)».';
+    if (!ab.handle) return 'Автосохранение в файл не включено. Включите — и прогресс будет дублироваться в файл на диске, который переживёт очистку данных браузера.';
+    return 'Автосохранение включено: файл «' + esc(ab.handle.name) + '»' +
+      (ab.lastAt ? ' · последняя запись ' + ab.lastAt.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '') + '.';
+  }
+
   function exportProgress() {
     // В файл кладём и сам прогресс, и обёртку с версией: так файл можно
     // проверить глазами и загрузить на любом устройстве.
@@ -871,13 +880,17 @@
           '<button class="btn btn-ghost btn-sm" data-export>Скачать прогресс (JSON)</button>' +
           '<button class="btn btn-ghost btn-sm" data-import>Загрузить прогресс из файла</button>' +
           '<input type="file" accept=".json,application/json" data-import-file hidden>' +
+          '<button class="btn btn-ghost btn-sm" data-autobackup>Автосохранение в файл…</button>' +
+          (A.autoBackup && A.autoBackup.handle ? '<button class="btn btn-ghost btn-sm" data-autorestore>Восстановить из автосохранения</button>' : '') +
           '<button class="btn btn-ghost btn-sm" data-install>Установить на телефон</button>' +
           '<button class="btn btn-ghost btn-sm" data-reset style="color:#a12a20;border-color:#f3d3cf">Начать заново</button>' +
         '</div>' +
-        '<p class="footer-note" style="margin-top:12px">Прогресс хранится в этом браузере и привязан к адресу страницы. ' +
-        'Чтобы не потерять его при обновлении или переустановке: скачайте файл на одном устройстве ' +
-        'и загрузите на другом. Дополнительно браузер держит три резервные копии — если основная запись ' +
-        'испортится, прогресс восстановится сам.</p>' +
+        '<p class="footer-note" data-backup-note style="margin-top:12px">' + autoBackupNote() + '</p>' +
+        '<p class="footer-note">Прогресс хранится в этом браузере и привязан к адресу страницы. ' +
+        'Очистка в браузере «Cookies и данные сайтов» стирает его вместе с резервными копиями. ' +
+        'Чтобы не потерять: включите автосохранение в файл (Chrome/Edge на компьютере) или скачайте файл ' +
+        'кнопкой «Скачать прогресс» и при необходимости загрузите его обратно. Дополнительно браузер держит ' +
+        'три резервные копии — если основная запись испортится, прогресс восстановится сам.</p>' +
         '<p class="footer-note">' + esc(C.meta.note) + '</p>' +
         '<p class="footer-note">Версия ' + A.VERSION + ' · ' + A.VERSION_DATE + '</p></div>' +
       '</div>';
@@ -927,6 +940,40 @@
     const instBtn = $('[data-install]', view);
     if (instBtn) instBtn.addEventListener('click', installHelp);
     $('[data-reset]', view).addEventListener('click', confirmReset);
+
+    /* Автосохранение в файл на диске: переживает очистку данных сайта. */
+    const abBtn = $('[data-autobackup]', view);
+    if (abBtn) abBtn.addEventListener('click', async () => {
+      try {
+        const h = await A.autoBackup.pick();
+        A.toast('Автосохранение включено: ' + h.name, 'ach', '✓');
+        render();
+      } catch (e) {
+        if (e && e.name === 'AbortError') return;
+        A.toast(e && e.message ? e.message : 'Не удалось включить автосохранение', 'bad', '!');
+      }
+    });
+    const arBtn = $('[data-autorestore]', view);
+    if (arBtn) arBtn.addEventListener('click', () => {
+      A.modal('<h3>Восстановить из автосохранения?</h3>' +
+        '<p>Текущий прогресс в браузере заменится копией из файла «' + esc(A.autoBackup.handle.name) + '».</p>' +
+        '<div class="row"><button class="btn btn-ghost" data-close>Отмена</button>' +
+        '<button class="btn btn-primary" data-yes>Восстановить</button></div>', {
+        onMount(root, close) {
+          root.querySelector('[data-yes]').addEventListener('click', async () => {
+            const ok = await A.autoBackup.ensurePermission();
+            const b = ok ? await A.autoBackup.readBackup() : null;
+            if (!b || !b.state) { A.toast('Не удалось прочитать файл автосохранения', 'bad', '!'); return; }
+            try {
+              A.importState(b);
+              close();
+              render();
+              A.toast('Прогресс восстановлен из автосохранения', 'ach', '✓');
+            } catch (e) { A.toast('Не удалось восстановить: ' + e.message, 'bad', '!'); }
+          });
+        }
+      });
+    });
   }
 
     /* ------------------------------- тренажёр ---------------------------- */
@@ -1962,7 +2009,9 @@
             '" data-theme-pick="' + t[0] + '"><i style="background:' + t[1] + '"></i>' + t[2] + '</button>').join('') +
       '</div>' +
       '<div class="row"><button class="btn btn-ghost" data-skip>Пропустить</button>' +
-      '<button class="btn btn-primary" data-save>Начать</button></div>', {
+      '<button class="btn btn-primary" data-save>Начать</button></div>' +
+      '<p class="muted" style="font-size:12.5px;margin-top:10px">Уже занимались? ' +
+      '<a href="#" data-ob-restore>Восстановить прогресс из файла</a></p>', {
       dismissable: false,
       onMount(root, close) {
         let min = chosenMin;
@@ -2004,6 +2053,32 @@
         root.querySelector('[data-save]').addEventListener('click', save);
         root.querySelector('[data-skip]').addEventListener('click', close);
         inp.addEventListener('keydown', e => { if (e.key === 'Enter') save(); });
+        // Если данные сайта стёрли, прогресс можно вернуть из файла резервной копии.
+        const restoreLink = root.querySelector('[data-ob-restore]');
+        if (restoreLink) restoreLink.addEventListener('click', (e) => {
+          e.preventDefault();
+          const inp2 = document.createElement('input');
+          inp2.type = 'file'; inp2.accept = '.json,application/json';
+          inp2.addEventListener('change', () => {
+            const f = inp2.files && inp2.files[0];
+            if (!f) return;
+            const rd = new FileReader();
+            rd.onload = () => {
+              try {
+                const obj = JSON.parse(String(rd.result || '{}'));
+                const s = A.importState(obj);
+                close();
+                render();
+                A.toast('Прогресс восстановлен: ' + Math.round(s.xp || 0) + ' XP, дней ' +
+                  Object.keys(s.days || {}).length, 'ach', '✓');
+              } catch (err) {
+                A.toast('Не удалось прочитать файл: ' + err.message, 'bad', '!');
+              }
+            };
+            rd.readAsText(f);
+          });
+          inp2.click();
+        });
       }
     });
   }
@@ -2152,7 +2227,47 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') { try { A.save(); } catch (e) {} }
   });
-  if (!A.state.name && !A.state.xp && !Object.keys(A.state.days).length) {
+  // Просим браузер не вытеснять данные сайта автоматически (если он согласен).
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {}
+
+  /* Автосохранение в файл: подхватываем ссылку на файл; если прогресс в браузере
+     пуст, предлагаем восстановить его из копии на диске. */
+  (async () => {
+    try { if (A.autoBackup) await A.autoBackup.init(); } catch (e) {}
+    const st0 = A.state;
+    const empty = !st0.name && !st0.xp && !Object.keys(st0.days || {}).length;
+    if (!empty) {
+      if (A.autoBackup && A.autoBackup.handle) A.autoBackup.schedule();
+      return;
+    }
+    const ab = A.autoBackup;
+    if (ab && ab.handle) {
+      let restored = false;
+      A.modal('<h3>Восстановить прогресс?</h3>' +
+        '<p>В браузере прогресс пуст, но есть автосохранение в файле «' + esc(ab.handle.name) + '».</p>' +
+        '<div class="row"><button class="btn btn-ghost" data-close>Начать с нуля</button>' +
+        '<button class="btn btn-primary" data-restore>Восстановить</button></div>', {
+        dismissable: false,
+        onClose() { if (!restored) onboarding(); },
+        onMount(root, close) {
+          root.querySelector('[data-restore]').addEventListener('click', async () => {
+            const ok = await ab.ensurePermission();
+            const b = ok ? await ab.readBackup() : null;
+            if (!b || !b.state) { A.toast('Не удалось прочитать файл резервной копии', 'bad', '!'); return; }
+            const has = (b.state.xp || 0) > 0 || Object.keys(b.state.days || {}).length > 0;
+            if (!has) { close(); return; }
+            try {
+              A.importState(b);
+              restored = true;
+              close();
+              render();
+              A.toast('Прогресс восстановлен из файла', 'ach', '✓');
+            } catch (e) { A.toast('Не удалось восстановить: ' + e.message, 'bad', '!'); }
+          });
+        }
+      });
+      return;
+    }
     onboarding();
-  }
+  })();
 })();
