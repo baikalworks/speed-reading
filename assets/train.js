@@ -364,7 +364,9 @@
       }).join('');
     }
 
-    body.innerHTML =
+    // Кнопки «Старт/Пауза» — вплотную к самому упражнению: после инструкций
+    // и демо, непосредственно перед полем чтения (раньше были в самом верху).
+    const topControls =
       '<div class="reader-controls">' +
         '<button class="btn btn-primary" data-start>Старт</button>' +
         '<button class="btn btn-ghost" data-pause disabled>Пауза</button>' +
@@ -373,8 +375,8 @@
         '<div class="timer" data-timer>00:00</div>' +
         (mode === 'chunk' && p.marks ? '<button class="btn btn-ghost btn-sm" data-marks>Убрать метки</button>' : '') +
         '<span class="muted">' + esc(titleNote) + '</span>' +
-      '</div>' +
-      (mode === 'count' ? (
+      '</div>';
+    const countExtras = mode === 'count' ? (
         '<div class="callout"><b>Что делать</b>Читайте текст и одновременно проговаривайте про себя «один-два-три-четыре», ' +
         'ровно по одному числу на удар. Счёт занимает речевой канал: проговаривать слова становится труднее, и глаза начинают вести быстрее. ' +
         'Числа не связаны со словами текста — это два независимых потока.</div>' +
@@ -386,7 +388,11 @@
           '<button class="btn btn-ghost btn-sm" data-sound>Звук: вкл</button>' +
           '<span class="muted" style="font-size:12px">Удар каждые 0,62 с, тихий и ровный</span></div>' +
         '<div class="count-badge">Считайте про себя: <span class="n" data-count>1</span></div>'
-      ) : '') +
+      ) : '';
+
+    body.innerHTML =
+      countExtras +
+      topControls +
       '<div class="reader-frame" data-frame><div class="reader-text" data-text>' + textHTML + '</div></div>' +
       '<div class="reader-controls bottom">' +
         '<button class="btn btn-ghost" data-pause3>Пауза</button>' +
