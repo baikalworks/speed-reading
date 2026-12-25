@@ -1358,7 +1358,8 @@
     const eff = Math.round(trainEff(spec, track) * (timeBased ? 1 / slow : slow));
     const custom = (A.state.useCustom && (A.state.customText || '').trim().length > 100)
       ? A.state.customText.trim() : '';
-    const rk = pickTextKey(track.pool);
+    // «Скоростной разгон» читает текст из оригинального ролика (oOcDZ0wEl0w).
+    const rk = track.id === 'rush' ? 'rush_video' : pickTextKey(track.pool);
     const textConf = custom
       ? { text: custom, title: 'Мой текст' }
       : { textKey: rk, title: (C.texts[rk] || {}).title || 'Текст' };
