@@ -1053,8 +1053,8 @@
         const elapsed = (performance.now() - t0) / 1000;
         const left = Math.max(0, limit - elapsed);
         timerEl.textContent = fmtTime(left);
-        timerEl.classList.toggle('danger', left < 11);
-        tickDanger(timerEl, left);
+        // В «Чтении с маской» на последних секундах таймер НЕ краснеет и НЕ тикает
+        // (просьба владельца): здесь важно только «без возвратов», без давления таймера.
         const idx = Math.min(lines.length - 1, Math.floor(elapsed / perLine));
         if (idx !== shown) {
           shown = idx;
