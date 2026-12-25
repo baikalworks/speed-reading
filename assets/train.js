@@ -28,12 +28,13 @@
     A.sound.tone(freq, c.currentTime + 0.01, dur || 0.1, gain || 0.06, 'sine');
   }
 
-  /* Тик на последних секундах: один короткий звук на каждую секунду. */
+  /* Тик на последних 10 секундах: один короткий звук на каждую секунду.
+     sec = floor(left) совпадает с тем, что видит пользователь в таймере 00:NN. */
   function tickDanger(timeEl, left) {
     if (!timeEl) return;
-    if (left > 5) { timeEl.__tickSec = 0; return; }
-    const sec = Math.ceil(left);
-    if (sec > 0 && sec !== timeEl.__tickSec) {
+    const sec = Math.floor(left);
+    if (sec > 10 || sec <= 0) { timeEl.__tickSec = 0; return; }
+    if (sec !== timeEl.__tickSec) {
       timeEl.__tickSec = sec;
       if (A.sound) A.sound.tick(sec);
     }
@@ -866,7 +867,7 @@
       tick = every(() => {
         const left = Math.max(0, limit - (performance.now() - t0) / 1000);
         timerEl.textContent = fmtTime(left);
-        timerEl.classList.toggle('danger', left <= 5);
+        timerEl.classList.toggle('danger', left < 11);
         tickDanger(timerEl, left);
         if (left <= 0) finish(true);
       }, 100);
@@ -1052,7 +1053,7 @@
         const elapsed = (performance.now() - t0) / 1000;
         const left = Math.max(0, limit - elapsed);
         timerEl.textContent = fmtTime(left);
-        timerEl.classList.toggle('danger', left <= 5);
+        timerEl.classList.toggle('danger', left < 11);
         tickDanger(timerEl, left);
         const idx = Math.min(lines.length - 1, Math.floor(elapsed / perLine));
         if (idx !== shown) {
@@ -1322,7 +1323,7 @@
         if (limit) {
           const left = Math.max(0, limit - (performance.now() - t0) / 1000);
           timeEl.textContent = fmtTime(left);
-          timeEl.classList.toggle('danger', left <= 5);
+          timeEl.classList.toggle('danger', left < 11);
           tickDanger(timeEl, left);
           if (left <= 0 && started) finishAll(limit, true);
         } else {
@@ -1579,7 +1580,7 @@
       tick = every(() => {
         const left = Math.max(0, limit - (performance.now() - t0) / 1000);
         timeEl.textContent = fmtTime(left);
-        timeEl.classList.toggle('danger', left <= 5);
+        timeEl.classList.toggle('danger', left < 11);
         tickDanger(timeEl, left);
         if (left <= 0 && started) finishAll(limit, true);
       }, 200);
@@ -1856,7 +1857,7 @@
       tick = every(() => {
         const left = Math.max(0, limit - (performance.now() - t0) / 1000);
         timeEl.textContent = fmtTime(left);
-        timeEl.classList.toggle('danger', left <= 5);
+        timeEl.classList.toggle('danger', left < 11);
         tickDanger(timeEl, left);
         if (left <= 0 && started) finishAll(limit, true);
       }, 200);
@@ -2139,7 +2140,7 @@
       tick = every(() => {
         const left = Math.max(0, limit - (performance.now() - t0) / 1000);
         timeEl.textContent = fmtTime(left);
-        timeEl.classList.toggle('danger', left <= 5);
+        timeEl.classList.toggle('danger', left < 11);
         tickDanger(timeEl, left);
         if (left <= 0 && started) finishAll(performance.now(), true);
       }, 200);
@@ -2490,7 +2491,7 @@
         if (phase !== 'answer') return;
         const left = Math.max(0, answerSec - (performance.now() - ansAt) / 1000);
         timeEl.textContent = fmtTime(left);
-        timeEl.classList.toggle('danger', left <= 2);
+        timeEl.classList.toggle('danger', left < 11);
         tickDanger(timeEl, left);
         if (phaseEl) phaseEl.textContent = 'ищите шарик — ' + fmtTime(left);
         if (left <= 0) finishRound('timeout');
@@ -2850,7 +2851,7 @@
         const left = timeLeft();
         timerEl.textContent = limit ? fmtTime(left) : fmtTime(left);
         if (limit) {
-          timerEl.classList.toggle('danger', left <= 5);
+          timerEl.classList.toggle('danger', left < 11);
           tickDanger(timerEl, left);
           if (left <= 0) finish(true);
         }

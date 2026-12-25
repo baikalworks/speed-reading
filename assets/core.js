@@ -4,7 +4,7 @@
 
   const COURSE = window.COURSE;
   const KEY = 'speedread14_v1';
-  const VERSION = '1.25.0';
+  const VERSION = '1.26.0';
   const VERSION_DATE = '26.12.2026';
 
   const RANKS = COURSE.ranks;
@@ -498,7 +498,7 @@
       const c = this.ensure();
       if (!c) return;
       const t = c.currentTime + 0.01;
-      const f = 700 + (5 - Math.max(1, Math.min(5, secLeft || 5))) * 120;
+      const f = 700 + (10 - Math.max(1, Math.min(10, secLeft || 10))) * 50;
       this.tone(f, t, 0.09, 0.07, 'square');
     }
   };

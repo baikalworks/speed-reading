@@ -1043,7 +1043,7 @@
           { name: '8', type: 'wedge', xp: 25, base: 38, params: { rows: 8 } }
         ] },
       { id: 'read', title: 'Чтение на время', icon: 'reader',
-        desc: 'Текст и таймер на убывание. Последние 5 секунд таймер краснеет и мигает.',
+        desc: 'Текст и таймер на убывание. Последние 10 секунд таймер краснеет и мигает.',
         levels: [
           { name: '90', type: 'timedread', xp: 15, base: 90, params: { textKey: 'attention', questions: qA } },
           { name: '75', type: 'timedread', xp: 20, base: 75, params: { textKey: 'attention', questions: qA } },
