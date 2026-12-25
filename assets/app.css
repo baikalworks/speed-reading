@@ -274,8 +274,9 @@ main{max-width:1180px;margin:0 auto;padding:30px 28px 90px}
 }
 
 /* ---------- quiz ---------- */
-.quiz-q{border-top:1px solid var(--line);padding:18px 0 4px}
-.quiz-q:first-child{border-top:none;padding-top:2px}
+/* Нумерованные вопросы — с большим отступом от разделительной линии блока. */
+.quiz-q{border-top:1px solid var(--line);padding:28px 0 12px}
+.quiz-q:first-child{border-top:none;padding-top:24px}
 .quiz-q .qt{font-weight:700;margin-bottom:10px;display:flex;gap:10px}
 .quiz-q .qn{color:var(--muted);font-variant-numeric:tabular-nums;flex:none}
 .opts{display:grid;gap:8px}
