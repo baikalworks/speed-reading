@@ -1098,26 +1098,39 @@
 
     body.innerHTML =
       '<div class="reader-controls">' +
+        '<button class="btn btn-primary" data-start>Старт</button>' +
         '<div class="timer" data-timer>00:00</div>' +
-        '<button class="btn btn-ghost btn-sm" data-giveup>Сдаться</button>' +
-        '<span class="muted">Найдите предложение, которое не относится к тексту.</span>' +
+        '<button class="btn btn-ghost btn-sm" data-giveup disabled>Сдаться</button>' +
+        '<span class="muted" data-hint>Нажмите «Старт», затем найдите предложение, которое не относится к тексту.</span>' +
       '</div>' +
       '<div class="panel panel-pad odd-list" data-list>' +
         list.map((s, i) => '<p class="odd-sent" data-i="' + i + '">' + esc(s) + '</p>').join('') +
       '</div>' +
       '<div data-res></div>';
 
-    const t0 = performance.now();
-    let done = false, wrong = 0;
-    const tick = every(() => { const el = body.querySelector('[data-timer]'); if (el) el.textContent = fmtTime((performance.now() - t0) / 1000); }, 200);
-    timers.push(tick);
+    // Раньше таймер и клики работали сразу при открытии — упражнение «начиналось само».
+    // Теперь до нажатия «Старт» идёт 00:00, предложения не выбираются, «Сдаться» disabled.
+    const startBtn = body.querySelector('[data-start]');
+    let t0 = 0;
+    let done = false, wrong = 0, started = false, tick = null;
+
+    startBtn.addEventListener('click', () => {
+      if (started || done) return;
+      started = true;
+      t0 = performance.now();
+      startBtn.disabled = true;
+      giveUp.disabled = false;
+      clearInterval(tick);
+      tick = every(() => { const el = body.querySelector('[data-timer]'); if (el) el.textContent = fmtTime((performance.now() - t0) / 1000); }, 200);
+    });
 
     // Выход без ответа: иначе таймер идёт бесконечно и упражнение нельзя закончить.
     const giveUp = body.querySelector('[data-giveup]');
     if (giveUp) giveUp.addEventListener('click', () => {
-      if (done) return;
+      if (done || !started) return;
       done = true;
       clearInterval(tick);
+      startBtn.disabled = true;
       const sec = (performance.now() - t0) / 1000;
       const correct = body.querySelector('.odd-sent[data-i="' + pos + '"]');
       if (correct) correct.classList.add('ok');
@@ -1132,11 +1145,12 @@
     });
 
     body.querySelectorAll('.odd-sent').forEach(el => el.addEventListener('click', () => {
-      if (done) return;
+      if (done || !started) return;
       const i = +el.dataset.i;
       if (i === pos) {
         done = true;
         clearInterval(tick);
+        startBtn.disabled = true;
         el.classList.add('ok');
         const sec = (performance.now() - t0) / 1000;
         resultBox(body.querySelector('[data-res]'), {
