@@ -374,9 +374,13 @@
           tile(L.exercises.length, 'всего заданий') +
           tile(L.quiz.questions.length, 'вопросов проверки') +
         '</div>' +
+        // Статус дня — наверху панели «Практика», до списка упражнений.
+        // Раньше хост стоял внизу, а его атрибут data-finish совпадал с кнопкой
+        // «Готово» тренажёра: updateFin() выбирал ту кнопку и вставлял этот блок
+        // посреди панели управления упражнением. Теперь атрибут уникальный.
+        '<div data-day-finish style="margin:0 0 18px"></div>' +
         '<div data-exlist></div>' +
         '<div data-planlist></div>' +
-        '<div data-finish style="margin-top:20px"></div>' +
         // Проверка доступна всегда: не нужно ждать все упражнения, чтобы заглянуть в вопросы.
         '<div class="row" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px">' +
           '<button class="btn btn-ghost" data-goto="check">Перейти к проверке →</button>' +
@@ -528,7 +532,7 @@
     }
 
     function updateFin() {
-      const host = $('[data-finish]', view);
+      const host = $('[data-day-finish]', view);
       const readyNow = A.lessonReady(day);
       if (A.state.days[day]) {
         host.innerHTML = '<div class="callout" style="border-color:var(--green);background:var(--green-soft)"><b>День закрыт</b>Возвращайтесь завтра — или повторите тренажёры, чтобы закрепить.</div>';
@@ -680,7 +684,7 @@
       updateDayNav();
       const t = document.querySelector('.steps [data-tab="check"]');
       if (t && !t.querySelector('.dot') && !t.classList.contains('done')) t.insertAdjacentHTML('beforeend', '<span class="dot"></span>');
-      const fin = $('[data-finish]', view);
+      const fin = $('[data-day-finish]', view);
       if (fin) {
         // Кнопка закрытия дня. Обработчик вешаем на ТУ кнопку, которую только что
         // создали: раньше искали [data-close-day] по всему документу, находили
