@@ -2656,9 +2656,14 @@
       for (let i = 0; i < w.length; i++) {
         if (RUSH_VOWELS.indexOf(w[i].toLowerCase()) >= 0) { vi = i; break; }
       }
-      if (vi < 0) return '<span class="rush-word">' + esc(w) + '</span>';
-      return '<span class="rush-word">' + esc(w.slice(0, vi)) +
-        '<span class="rush-v">' + esc(w[vi]) + '</span>' + esc(w.slice(vi + 1)) + '</span>';
+      // Опора — красная гласная: она всегда в центре, слово выравнивается
+      // вокруг неё: начало уходит влево, конец — вправо.
+      if (vi < 0) return '<span class="rush-word rush-nov"><span>' + esc(w) + '</span></span>';
+      return '<span class="rush-word">' +
+        '<span class="rush-pre">' + esc(w.slice(0, vi)) + '</span>' +
+        '<span class="rush-v">' + esc(w[vi]) + '</span>' +
+        '<span class="rush-post">' + esc(w.slice(vi + 1)) + '</span>' +
+      '</span>';
     }
 
     function paint() {

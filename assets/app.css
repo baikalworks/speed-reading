@@ -1038,8 +1038,14 @@ body[data-theme="graphite"] .sticker.on{background:#241d10;border-color:#4a3c22}
 ::view-transition-new(root){animation-duration:.22s}
 
 /* «Скоростной разгон»: первая гласная красным и риски-перекрестие по её оси. */
-.rush-word-wrap{display:block;text-align:center}
-.rush-word{position:relative;display:inline-block;line-height:1.16}
+.rush-word-wrap{display:block;text-align:center;width:100%}
+/* Опора — красная гласная: она (и риски) всегда в центре экрана, а слово
+   выравнивается вокруг неё: начало уходит влево, конец — вправо. */
+.rush-word{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:baseline;
+  width:100%;line-height:1.16}
+.rush-pre{text-align:right;white-space:pre}
+.rush-post{text-align:left;white-space:pre}
+.rush-word.rush-nov{display:block;text-align:center}
 .rush-v{position:relative;display:inline-block;color:#d62828}
 .rush-v::before,.rush-v::after{
   content:'';position:absolute;left:50%;transform:translateX(-50%);
