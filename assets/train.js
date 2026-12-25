@@ -1416,7 +1416,11 @@
           : ('Норматив для новичка — ' + target + ' секунд. ' +
             (prev ? 'Ваш прежний рекорд: ' + prev.toFixed(1) + ' с.' : 'Это первый результат, он уже записан.'))
       });
-      resultActions(box, () => { body.innerHTML = ''; schulte(body, ex, ctx); });
+      // Зачёт уровня: честный результат и время в пределах норматива.
+      // Тогда после результата показываем «Далее →» (как у других тренажёров).
+      const passedSchulte = valid && +best.toFixed(1) <= target;
+      resultActions(box, () => { body.innerHTML = ''; schulte(body, ex, ctx); },
+        (passedSchulte && ctx.next) ? ctx.next : null);
       ctx.complete({ seconds: +best.toFixed(1), errors: errors, valid: valid }, ex, {});
       msg.innerHTML = '';
     }
