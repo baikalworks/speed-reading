@@ -334,6 +334,13 @@
     view.innerHTML =
       '<div class="view">' +
       '<div class="lesson-head">' +
+        // Крупная надпись с номером дня + быстрый переход к следующему дню вверху экрана.
+        '<div class="lesson-topline">' +
+          '<span class="lesson-daylabel">День ' + day + '</span>' +
+          (day < 14
+            ? '<a class="btn btn-ghost btn-sm lesson-next" href="#/day/' + (day + 1) + '">День ' + (day + 1) + ' →</a>'
+            : '<a class="btn btn-ghost btn-sm lesson-next" href="#/home">На карту курса</a>') +
+        '</div>' +
         '<div class="crumbs"><a href="#/home">Курс</a> · ' + ph.title + ' · дни ' + ph.days + '</div>' +
         '<h1>' + esc(L.title) + '</h1>' +
         '<p class="goal">' + esc(L.goal) + '</p>' +
@@ -342,7 +349,6 @@
             ringSVG(46, 5, (doneCount + (quizDone ? 1 : 0)) / (mainEx.length + 1) * 100, 'var(--accent)', 'var(--ring-track)') +
             '<span class="lbl">' + (doneCount + (quizDone ? 1 : 0)) + '/' + (mainEx.length + 1) + '</span>' +
           '</div>' +
-          '<span class="tag" style="background:' + ph.color + '1a;color:' + ph.color + '">День ' + day + '</span>' +
           '<span class="tag">' + (st.dailyMinutes || L.minutes) + ' минут</span>' +
           '<span class="tag">до +' + totalXp + ' XP</span>' +
           (extraXp ? '<span class="tag">+' + extraXp + ' XP за дополнительные</span>' : '') +
