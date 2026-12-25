@@ -956,3 +956,66 @@ body[data-theme="graphite"] .sticker.on{background:#241d10;border-color:#4a3c22}
 .gears-canvas{cursor:pointer}
 .follow-canvas{cursor:pointer}
 /* «Разгон»: слово в центре задаётся как в RSVP, отдельной вёрстки не нужно */
+
+/* ============================================================
+   Тренажёр: закреплённая панель управления и масштаб поля
+   ============================================================ */
+.train-dock{
+  position:sticky;top:var(--topbar-h,64px);z-index:35;
+  background:var(--panel);border:1px solid var(--line);border-radius:16px;
+  box-shadow:0 14px 30px -24px rgba(20,40,90,.65);
+  margin:0 0 14px;padding:10px 14px;display:flex;flex-direction:column;gap:8px
+}
+.train-dock-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.train-dock-row h1{font-size:22px;line-height:1.15;margin:0}
+.train-dock-row .hint{font-size:12.5px}
+.train-dock select.ts-track{
+  border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);
+  padding:7px 10px;font-size:13.5px;font-weight:650;max-width:min(320px,100%);min-height:38px
+}
+.train-dock-levels{display:flex;gap:6px;flex-wrap:wrap;flex:1;min-width:0}
+.train-dock-levels .lvl{min-width:0;min-height:36px;padding:4px 10px;border-radius:10px;font-size:12.5px;font-weight:650;white-space:nowrap}
+.train-dock-exrow{gap:8px}
+.train-dock-exrow[hidden]{display:none}
+.train-dock-exrow b{font-size:14.5px}
+.train-dock-exrow .xp{font-size:12px;color:var(--orange);font-weight:800}
+.train-dock-controls .reader-controls{margin-bottom:0;gap:10px}
+.train-dock-controls .reader-controls .timer{font-size:22px;min-width:70px}
+.train-dock-controls .reader-controls .muted{font-size:12px}
+.train-dock-actions .result-actions{margin-top:0 !important}
+.train-dock-controls:empty,.train-dock-actions:empty{display:none}
+@media (max-width:640px){
+  .train-dock{padding:8px 10px;gap:6px}
+  .train-dock-row h1{font-size:18px}
+  .train-dock-row .hint{display:none}
+  .train-dock select.ts-track{font-size:12.5px;padding:5px 8px;min-height:34px;flex:1 1 100%}
+  .train-dock-levels{flex:1 0 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+  .train-dock-levels .lvl{flex:none;min-height:34px;padding:4px 8px;font-size:12px}
+  .train-dock-controls .reader-controls{gap:8px}
+  .train-dock-controls .reader-controls > .muted{display:none}
+  .train-dock-controls .reader-controls .timer{font-size:19px;min-width:64px}
+  /* Заголовок окна упражнения: сначала служебная строка (вид, XP, зум),
+     потом название — на всю ширину, чтобы не шло по одной букве. */
+  .ex-head{flex-wrap:wrap;gap:8px}
+  .ex-head > div{order:5;flex:1 1 100%}
+}
+
+/* ---- масштаб поля упражнения (кнопки −/+ в заголовке окна) ---- */
+.ex{--tz:1}
+.ex .dots-box{max-width:min(100%,calc(420px * var(--tz,1)))}
+.ex .gears-box,.ex .follow-box{max-width:min(100%,calc(440px * var(--tz,1)))}
+.ex .rings-stage{width:min(calc(400px * var(--tz,1)),100%)}
+.ex .schulte{width:min(calc(440px * var(--tz,1)),100%)}
+.ex .reader-frame{max-height:calc(420px * var(--tz,1))}
+.ex .reader-text{font-size:calc(18px * var(--tz,1))}
+.ex .rsvp-stage{height:calc(220px * var(--tz,1));font-size:calc(38px * var(--tz,1))}
+.ex .schulte button{font-size:calc(clamp(16px,4.2vw,22px) * var(--tz,1))}
+.ex .mask-frame{height:calc(300px * var(--tz,1))}
+@media (max-width:560px){
+  /* на телефоне ширина и так ограничена экраном: масштаб не должен ломать вёрстку */
+  .ex .reader-text{font-size:calc(18px * min(var(--tz,1),1.15))}
+  .ex .rsvp-stage{font-size:calc(28px * min(var(--tz,1),1.3));height:calc(180px * min(var(--tz,1),1.3))}
+}
+.ex-zoom{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.ex-zoom .btn{min-width:34px;padding:5px 9px;font-size:16px;font-weight:800;line-height:1}
+.ex-zoom-label{font-size:12px;font-weight:700;color:var(--muted);min-width:38px;text-align:center}

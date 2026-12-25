@@ -1268,6 +1268,11 @@
     const limit = p.countdown || 0;
 
     body.innerHTML =
+      // Кнопка «Старт» — в панели управления сверху (её переносим в закреплённый блок).
+      '<div class="reader-controls">' +
+        '<button class="btn btn-primary" data-go>Старт</button>' +
+        '<span class="muted">Найдите числа от 1 до ' + total + ' по порядку — на время.</span>' +
+      '</div>' +
       '<div class="schulte-wrap">' +
         '<div><div class="schulte" data-grid style="grid-template-columns:repeat(' + n + ',1fr)"></div></div>' +
         '<div class="schulte-side">' +
@@ -1289,6 +1294,7 @@
     const nextEl = body.querySelector('[data-next]');
     const stopBtn = body.querySelector('[data-stop]');
     const msg = body.querySelector('[data-msg]');
+    const goBtn = body.querySelector('[data-go]');
 
     let round = 1, next = 1, t0 = 0, tick = null, times = [], errors = 0, started = false;
 
@@ -1307,6 +1313,7 @@
       build();
       nextEl.textContent = '1';
       roundEl.textContent = round + ' / ' + rounds;
+      if (goBtn) goBtn.disabled = true;
       if (stopBtn) stopBtn.disabled = false;
       t0 = performance.now();
       clearInterval(tick);
@@ -1335,10 +1342,8 @@
       timeEl.classList.remove('danger');
       msg.innerHTML = '<div class="callout"><b>Остановлено</b>Найдено ' + Math.min(total, next - 1) +
         ' из ' + total + ' чисел за ' + fmtTime((performance.now() - t0) / 1000) + '. ' +
-        'Нажмите «Заново», чтобы начать раунд снова.</div>' +
-        '<div style="margin-top:12px"><button class="btn btn-primary btn-sm" data-again>Заново</button></div>';
-      const again = msg.querySelector('[data-again]');
-      if (again) again.addEventListener('click', () => { msg.innerHTML = ''; startRound(); });
+        'Нажмите «Заново», чтобы начать раунд снова.</div>';
+      if (goBtn) { goBtn.disabled = false; goBtn.textContent = 'Заново'; }
     });
 
     grid.addEventListener('click', (e) => {
@@ -1358,10 +1363,8 @@
           if (round < rounds) {
             round++;
             msg.innerHTML = '<div class="result"><h4>Раунд ' + (round - 1) + ': ' + sec.toFixed(1) + ' с</h4>' +
-              '<div class="msg">Отдохните 5 секунд и нажмите «Следующий раунд».</div>' +
-              '<div class="row" style="display:flex;justify-content:flex-start;margin-top:12px">' +
-              '<button class="btn btn-primary btn-sm" data-next-round>Следующий раунд</button></div></div>';
-            msg.querySelector('[data-next-round]').addEventListener('click', () => { msg.innerHTML = ''; startRound(); });
+              '<div class="msg">Отдохните 5 секунд и нажмите «Следующий раунд».</div></div>';
+            if (goBtn) { goBtn.disabled = false; goBtn.textContent = 'Следующий раунд'; }
             started = false;
           } else {
             finishAll(sec);
@@ -1378,6 +1381,7 @@
       started = false;
       A.wake.release();
       clearInterval(tick);
+      if (goBtn) goBtn.disabled = true;
       timeEl.classList.remove('danger');
       if (timeout) {
         bestEl.textContent = limit + ' с';
@@ -1417,9 +1421,8 @@
       msg.innerHTML = '';
     }
 
-    msg.innerHTML = '<div class="callout"><b>Готовы?</b> Нажмите «Старт», чтобы начать раунд: числа от 1 до ' + total + ' по порядку.' +
-      '<div style="margin-top:12px"><button class="btn btn-primary btn-sm" data-go>Старт</button></div></div>';
-    msg.querySelector('[data-go]').addEventListener('click', () => { msg.innerHTML = ''; startRound(); });
+    msg.innerHTML = '<div class="callout"><b>Готовы?</b> Нажмите «Старт», чтобы начать раунд: числа от 1 до ' + total + ' по порядку.</div>';
+    if (goBtn) goBtn.addEventListener('click', () => { msg.innerHTML = ''; startRound(); });
   }
 
   /* ------------------------------- rings ------------------------------ */
@@ -1719,7 +1722,7 @@
 
     function fit() {
       const w = Math.round(stage.clientWidth) || 360;
-      size = Math.max(240, Math.min(460, w));
+      size = Math.max(240, Math.min(820, w));
       dpr = Math.min(2, window.devicePixelRatio || 1);
       stage.width = Math.round(size * dpr);
       stage.height = Math.round(size * dpr);
@@ -1964,7 +1967,7 @@
 
     function fit() {
       const w = Math.round(stage.clientWidth) || 360;
-      size = Math.max(240, Math.min(460, w));
+      size = Math.max(240, Math.min(820, w));
       dpr = Math.min(2, window.devicePixelRatio || 1);
       stage.width = Math.round(size * dpr);
       stage.height = Math.round(size * dpr);
@@ -2256,7 +2259,7 @@
 
     function fit() {
       const w = Math.round(stage.clientWidth) || 360;
-      size = Math.max(240, Math.min(460, w));
+      size = Math.max(240, Math.min(820, w));
       dpr = Math.min(2, window.devicePixelRatio || 1);
       stage.width = Math.round(size * dpr);
       stage.height = Math.round(size * dpr);

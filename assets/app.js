@@ -86,7 +86,14 @@
     return { name: 'home' };
   }
 
+  /* Высота верхней панели → CSS-переменная: к ней «прилипает» панель тренажёра. */
+  function syncTopbarHeight() {
+    const tb = document.querySelector('.topbar');
+    if (tb) document.documentElement.style.setProperty('--topbar-h', Math.round(tb.getBoundingClientRect().height) + 'px');
+  }
+
   function render() {
+    syncTopbarHeight();
     window.Train && window.Train.stopAll();
     A.wake.release();
     stopAudio();
@@ -1212,8 +1219,83 @@
     }
   }
 
+  /* ------------------- закреплённая панель тренажёра ------------------ */
+  /* Масштаб поля упражнения (кнопки −/+ в заголовке окна). По умолчанию —
+     130%: раньше поле было мелким. */
+  const TRAIN_ZOOM = [1, 1.15, 1.3, 1.5, 1.8];
+  function trainZoomIdx() {
+    const z = A.state.trainZoom;
+    return (typeof z === 'number' && z >= 0 && z < TRAIN_ZOOM.length) ? z : 2;
+  }
+
+  /* Синхронизация закреплённой панели: выбранный тренажёр, кнопки уровней,
+     строка текущего упражнения. */
+  function syncTrainDock(track, trackIdx, level, spec) {
+    const dock = document.getElementById('train-dock');
+    if (!dock) return;
+    const sel = document.getElementById('train-dock-track');
+    if (sel) sel.value = String(trackIdx);
+    const levels = document.getElementById('train-dock-levels');
+    if (levels) {
+      const unlocked = trackUnlocked(track);
+      const done = A.state.trainDone || {};
+      levels.innerHTML = track.levels.map((lv, i) => {
+        const L = i + 1;
+        const passed = L < unlocked || !!done[track.id + ':' + L];
+        return '<button class="lvl' + (passed ? ' passed' : '') + (L > unlocked ? ' locked' : '') +
+          '" data-lvl="' + L + '"' + (L > unlocked ? ' disabled' : '') + '>' + esc(lv.name) + '</button>';
+      }).join('');
+      levels.querySelectorAll('.lvl').forEach(btn => btn.addEventListener('click', () => {
+        const grid = document.querySelector('[data-tracks]');
+        startTrainer(track, +btn.dataset.lvl, grid ? grid.children[trackIdx] : null, trackIdx);
+      }));
+    }
+    const row = document.getElementById('train-dock-exrow');
+    if (row && spec) {
+      row.hidden = false;
+      const t = row.querySelector('[data-dock-extitle]');
+      const x = row.querySelector('[data-dock-expx]');
+      if (t) t.textContent = track.title + ' · ' + spec.name;
+      if (x) x.textContent = '+' + spec.xp + ' XP';
+    }
+  }
+
+  /* Переносим панель управления тренажёра (и кнопки результата) из нижней части
+     окна упражнения в закреплённый блок наверху. Вызывается после отрисовки
+     тренажёра и по MutationObserver — когда «Повторить»/«Заново» перерисовывают
+     содержимое .ex-body. */
+  function adoptTrainerControls(body) {
+    const ctr = document.getElementById('train-dock-controls');
+    const acts = document.getElementById('train-dock-actions');
+    if (!ctr) return;
+    const rc = body.querySelector('.reader-controls:not(.bottom)');
+    if (rc && rc.parentElement !== ctr) {
+      ctr.innerHTML = '';
+      ctr.appendChild(rc);
+      // Новая попытка: старые «Повторить/Далее» из прошлого результата убираем.
+      if (acts) acts.innerHTML = '';
+    }
+    body.querySelectorAll('.reader-controls.bottom').forEach(n => n.remove());
+    if (acts) {
+      const ras = body.querySelectorAll('.result-actions');
+      if (ras.length) {
+        acts.innerHTML = '';
+        ras.forEach(r => { r.style.marginTop = '0'; acts.appendChild(r); });
+      }
+    }
+  }
+  function watchTrainerControls(box, body) {
+    if (!window.MutationObserver) return;
+    if (box.__mo) box.__mo.disconnect();
+    box.__mo = new MutationObserver(() => adoptTrainerControls(body));
+    box.__mo.observe(body, { childList: true, subtree: true });
+  }
+
   function startTrainer(track, level, card, trackIdx, keyBase) {
     const spec = track.levels[level - 1];
+    if (A.state.trainSel !== track.id) { A.state.trainSel = track.id; A.save(); }
+    const zoomIdx = trainZoomIdx();
+    const tz = TRAIN_ZOOM[zoomIdx];
     // Автоснижение темпа после трёх неудач подряд (см. complete ниже).
     // Для «временных» тренажёров (цель — секунды) вниз темп = БОЛЬШЕ времени,
     // для «скоростных» (слова в минуту) — МЕНЬШЕ слов. Раньше во всех случаях
@@ -1249,12 +1331,27 @@
     host.innerHTML = '';
     const box = document.createElement('div');
     box.className = 'ex';
+    box.dataset.zoom = zoomIdx;
+    box.style.setProperty('--tz', String(tz));
     box.innerHTML = '<div class="ex-head"><span class="kind">Тренажёр</span>' + icon(track.icon) +
       '<div><h4>' + esc(track.title) + ' · уровень ' + level + '</h4>' +
       '<div class="hint">' + esc(track.desc) + '</div></div>' +
-      '<span class="xp">+' + spec.xp + ' XP</span></div><div class="ex-body"></div>';
+      '<span class="xp">+' + spec.xp + ' XP</span>' +
+      '<span class="ex-zoom" role="group" aria-label="Размер поля">' +
+        '<button class="btn btn-ghost btn-sm" data-zoom="-1" title="Уменьшить поле" aria-label="Уменьшить поле">−</button>' +
+        '<span class="ex-zoom-label">' + Math.round(tz * 100) + '%</span>' +
+        '<button class="btn btn-ghost btn-sm" data-zoom="1" title="Увеличить поле" aria-label="Увеличить поле">+</button>' +
+      '</span></div><div class="ex-body"></div>';
     host.appendChild(box);
     const body = box.querySelector('.ex-body');
+    box.querySelectorAll('.ex-zoom [data-zoom]').forEach(zb => zb.addEventListener('click', () => {
+      const cur = trainZoomIdx();
+      const nxt = Math.max(0, Math.min(TRAIN_ZOOM.length - 1, cur + (+zb.dataset.zoom)));
+      if (nxt === cur) { A.toast(nxt === 0 ? 'Минимальный размер поля' : 'Максимальный размер поля', '', 'i'); return; }
+      A.state.trainZoom = nxt;
+      A.save();
+      startTrainer(track, level, card, trackIdx, keyBase);
+    }));
     const key = (keyBase || 400) + trackIdx * 10 + (level - 1);
     const ctx = {
       day: 0, idx: key, ex: ex,
@@ -1330,16 +1427,23 @@
         }
         A.save();
         refreshTrackCard(card, track);
+        syncTrainDock(track, trackIdx, level, spec);
         // В детском режиме после прохождения уровня сразу открываем следующий
         // кусок истории и стикер — без перезахода на экран.
         if (A.state.mode === 'kids') refreshKidsQuest();
       }
     };
     window.Train[ex.type](body, ex, ctx);
-    // Прокручиваем к тренажёру сразу: без этого на телефоне кажется, что кнопка
-    // не нажалась — тренажёр открывается ниже экрана. Отступ сверху — под липкую шапку.
+    adoptTrainerControls(body);
+    watchTrainerControls(box, body);
+    syncTrainDock(track, trackIdx, level, spec);
+    // Прокручиваем к тренажёру: верх окна — сразу под закреплённой панелью.
+    const tbEl = document.querySelector('.topbar');
+    const dockEl = document.getElementById('train-dock');
+    const tbH = tbEl ? tbEl.getBoundingClientRect().height : 0;
+    const dockH = dockEl ? dockEl.getBoundingClientRect().height : 0;
     const head = box.getBoundingClientRect().top + window.pageYOffset;
-    window.scrollTo({ top: Math.max(0, head - 84), behavior: 'smooth' });
+    window.scrollTo({ top: Math.max(0, head - tbH - dockH - 14), behavior: 'smooth' });
     box.classList.add('fresh');
     setTimeout(() => box.classList.remove('fresh'), 1600);
   }
@@ -1349,16 +1453,30 @@
     if (!st.train) st.train = {};
     if (!st.trainBoost) st.trainBoost = {};
     const tracks = trainTracks();
+    const selIdx = Math.max(0, tracks.findIndex(t => t.id === st.trainSel));
     view.innerHTML =
       '<div class="view">' +
-      '<div class="section-head" style="margin-top:6px"><h1 style="font-size:30px">Тренажёр</h1>' +
-      '<span class="hint">каждая дорожка — свой навык; уровень открывается после прохождения предыдущего</span></div>' +
-      '<div class="panel panel-pad" style="margin-bottom:20px;display:flex;gap:16px;align-items:center;flex-wrap:wrap">' +
-        '<p class="muted" style="margin:0;max-width:70ch;font-size:14px">Начинайте с первого уровня, следующий открывается после успешного прохождения. ' +
-        'Включите «Ускорение» — после каждой удачной попытки время будет сокращаться на 10%, а темп расти.</p>' +
-        '<label class="switch" style="margin-left:auto"><input type="checkbox" data-accel' + (st.trainAccel ? ' checked' : '') + '> Ускорение</label>' +
+      /* Закреплённая панель: заголовок с настройками, выбор упражнения и кнопки. */
+      '<div class="train-dock" id="train-dock">' +
+        '<div class="train-dock-row">' +
+          '<h1>Тренажёр</h1>' +
+          '<span class="hint">уровень открывается после прохождения предыдущего</span>' +
+          '<label class="switch" style="margin-left:auto"><input type="checkbox" data-accel' + (st.trainAccel ? ' checked' : '') + '> Ускорение</label>' +
+          '<button class="btn btn-ghost btn-sm" data-custom-toggle>Свой текст</button>' +
+        '</div>' +
+        '<div class="train-dock-row">' +
+          '<select class="ts-track" id="train-dock-track" data-track-select aria-label="Тренажёр">' +
+            tracks.map((t, i) => '<option value="' + i + '"' + (i === selIdx ? ' selected' : '') + '>' + esc(t.title) + '</option>').join('') +
+          '</select>' +
+          '<div class="train-dock-levels" id="train-dock-levels" data-dock-levels></div>' +
+        '</div>' +
+        '<div class="train-dock-row train-dock-exrow" id="train-dock-exrow" data-dock-exrow hidden>' +
+          '<b data-dock-extitle></b><span class="xp" data-dock-expx></span>' +
+        '</div>' +
+        '<div class="train-dock-controls" id="train-dock-controls" data-dock-controls></div>' +
+        '<div class="train-dock-actions" id="train-dock-actions" data-dock-actions></div>' +
       '</div>' +
-      '<div class="panel panel-pad" style="margin-bottom:18px">' +
+      '<div class="panel panel-pad" data-custom-panel style="margin-bottom:18px">' +
         '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">' +
           '<b style="font-size:14px">Свой текст</b>' +
           '<span class="hint">вставьте текст или загрузите .txt — он пойдёт в «Чтение на время» и RSVP</span>' +
@@ -1374,6 +1492,20 @@
       '<div class="train-grid" data-tracks></div>' +
       '<div id="train-host" style="margin-top:22px"></div>' +
       '</div>';
+
+    const dockSel = $('#train-dock-track', view);
+    if (dockSel) dockSel.addEventListener('change', () => {
+      const i = +dockSel.value || 0;
+      st.trainSel = tracks[i].id;
+      A.save();
+      syncTrainDock(tracks[i], i);
+    });
+    const customToggle = $('[data-custom-toggle]', view);
+    if (customToggle) customToggle.addEventListener('click', () => {
+      const panel = $('[data-custom-panel]', view);
+      if (panel) panel.hidden = !panel.hidden;
+    });
+    syncTrainDock(tracks[selIdx], selIdx);
 
     const grid = $('[data-tracks]', view);
     tracks.forEach((track, trackIdx) => {
@@ -1403,7 +1535,7 @@
         Object.keys(A.state.trainBoost).forEach(k => { A.state.trainBoost[k] = 1; });
       }
       A.save();
-      renderTrain();
+      tracks.forEach((t, i) => refreshTrackCard(grid.children[i], t));
     });
 
     const custom = $('[data-custom]', view);
@@ -2195,6 +2327,7 @@
   initPWA();
   if (!location.hash) location.hash = '#/home';
   window.addEventListener('hashchange', render);
+  window.addEventListener('resize', syncTopbarHeight);
   document.getElementById('btn-help').addEventListener('click', helpModal);
   /* Кнопка звука в шапке: единый переключатель для всех тренажёров. */
   const soundBtn = document.getElementById('btn-sound');
