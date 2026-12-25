@@ -1722,7 +1722,7 @@
 
     function fit() {
       const w = Math.round(stage.clientWidth) || 360;
-      size = Math.max(240, Math.min(820, w));
+      size = Math.max(240, Math.min(1005, w));
       dpr = Math.min(2, window.devicePixelRatio || 1);
       stage.width = Math.round(size * dpr);
       stage.height = Math.round(size * dpr);
@@ -1967,7 +1967,7 @@
 
     function fit() {
       const w = Math.round(stage.clientWidth) || 360;
-      size = Math.max(240, Math.min(820, w));
+      size = Math.max(240, Math.min(1005, w));
       dpr = Math.min(2, window.devicePixelRatio || 1);
       stage.width = Math.round(size * dpr);
       stage.height = Math.round(size * dpr);
@@ -2259,7 +2259,7 @@
 
     function fit() {
       const w = Math.round(stage.clientWidth) || 360;
-      size = Math.max(240, Math.min(820, w));
+      size = Math.max(240, Math.min(1005, w));
       dpr = Math.min(2, window.devicePixelRatio || 1);
       stage.width = Math.round(size * dpr);
       stage.height = Math.round(size * dpr);
@@ -2648,9 +2648,22 @@
 
     let ptr = 0, running = false, done = false, startedAt = 0, stepper = null;
 
+    /* Первая гласная — красным, а над и под ней короткие риски по её оси:
+       взгляд «прилипает» к одному месту, как в оригинальном ролике. */
+    const RUSH_VOWELS = 'аеёиоуыэюяaeiouy';
+    function rushWordHTML(w) {
+      let vi = -1;
+      for (let i = 0; i < w.length; i++) {
+        if (RUSH_VOWELS.indexOf(w[i].toLowerCase()) >= 0) { vi = i; break; }
+      }
+      if (vi < 0) return '<span class="rush-word">' + esc(w) + '</span>';
+      return '<span class="rush-word">' + esc(w.slice(0, vi)) +
+        '<span class="rush-v">' + esc(w[vi]) + '</span>' + esc(w.slice(vi + 1)) + '</span>';
+    }
+
     function paint() {
       const w = flat[ptr] || '';
-      stage.innerHTML = '<div>' + esc(w) + '</div><small>' + Math.round(ptr / Math.max(1, total) * 100) + '%</small>';
+      stage.innerHTML = '<div class="rush-word-wrap">' + rushWordHTML(w) + '</div><small>' + Math.round(ptr / Math.max(1, total) * 100) + '%</small>';
       if (progEl) progEl.style.width = Math.min(100, ptr / Math.max(1, total) * 100) + '%';
       if (rateEl) rateEl.textContent = 'Темп: ' + startWpm + ' → ' + endWpm + ' сл/мин · сейчас ' + Math.round(speedAt(ptr)) + ' сл/мин';
       timerEl.textContent = fmtTime(Math.max(0, (totalMs - cum[ptr]) / 1000));

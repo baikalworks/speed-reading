@@ -1019,3 +1019,40 @@ body[data-theme="graphite"] .sticker.on{background:#241d10;border-color:#4a3c22}
 .ex-zoom{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .ex-zoom .btn{min-width:34px;padding:5px 9px;font-size:16px;font-weight:800;line-height:1}
 .ex-zoom-label{font-size:12px;font-weight:700;color:var(--muted);min-width:38px;text-align:center}
+
+/* ============================================================
+   1.22.0: выбранное упражнение — раскрытый блок на всю ширину
+   ============================================================ */
+#train-view.train-expanded .train-grid{display:none}
+#train-view.train-expanded [data-custom-panel]{display:none}
+#train-view.train-expanded [data-custom-toggle]{display:none}
+.train-tail{height:55vh;min-height:300px;pointer-events:none}
+/* Плавная трансформация карточки (квадрат) в широкое окно упражнения (View Transitions). */
+::view-transition-old(train-expand),
+::view-transition-new(train-expand){
+  animation-duration:.42s;
+  animation-timing-function:cubic-bezier(.2,.75,.25,1);
+  height:100%;overflow:hidden
+}
+::view-transition-old(root),
+::view-transition-new(root){animation-duration:.22s}
+
+/* «Скоростной разгон»: первая гласная красным и риски-перекрестие по её оси. */
+.rush-word-wrap{display:block;text-align:center}
+.rush-word{position:relative;display:inline-block;line-height:1.16}
+.rush-v{position:relative;display:inline-block;color:#d62828}
+.rush-v::before,.rush-v::after{
+  content:'';position:absolute;left:50%;transform:translateX(-50%);
+  width:2px;height:.36em;background:#d62828;border-radius:2px
+}
+.rush-v::before{bottom:calc(100% + .2em)}
+.rush-v::after{top:calc(100% + .2em)}
+
+/* масштаб поля для «Клина» (строки цифр) */
+.ex .wedge-row{font-size:calc(18px * var(--tz,1))}
+
+
+/* «Клин»: строки цифр растягиваются на всю ширину окна упражнения */
+.ex .wedge{width:100%}
+.ex .wedge-row{width:100%;box-sizing:border-box;text-align:center}
+

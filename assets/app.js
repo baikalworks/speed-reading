@@ -422,6 +422,8 @@
       card.className = 'ex';
       const isBoss = !!(ex.params && ex.params.boss);
       const isOpt = !!ex.optional;
+      const dayTz = TRAIN_ZOOM[trainZoomIdx()];
+      card.style.setProperty('--tz', String(dayTz));
       const saved = st.ex[A.exKey(day, idx)];
       if (saved && saved.done) card.classList.add('done');
       card.innerHTML =
@@ -431,10 +433,23 @@
           icon(ex.type) +
           '<div><h4>' + esc(ex.title) + '</h4><div class="hint">' + esc(ex.instruction) + '</div></div>' +
           '<span class="xp">' + (saved && saved.done ? '✓ ' : '+') + ex.xp + ' XP</span>' +
+          '<span class="ex-zoom" role="group" aria-label="Размер поля">' +
+            '<button class="btn btn-ghost btn-sm" data-day-zoom="-1" title="Уменьшить поле" aria-label="Уменьшить поле">−</button>' +
+            '<span class="ex-zoom-label">' + Math.round(dayTz * 100) + '%</span>' +
+            '<button class="btn btn-ghost btn-sm" data-day-zoom="1" title="Увеличить поле" aria-label="Увеличить поле">+</button>' +
+          '</span>' +
         '</div>' +
         '<div class="ex-body"></div>';
       host.appendChild(card);
       const body = card.querySelector('.ex-body');
+      // Кнопки масштаба поля — такие же, как в тренажёре (общий state.trainZoom).
+      card.querySelectorAll('[data-day-zoom]').forEach(zb => zb.addEventListener('click', () => {
+        const cur = trainZoomIdx();
+        const nxt = Math.max(0, Math.min(TRAIN_ZOOM.length - 1, cur + Number(zb.dataset.dayZoom)));
+        if (nxt === cur) return;
+        A.state.trainZoom = nxt; A.save();
+        render();
+      }));
 
       const ctx = {
         day: day, idx: idx, ex: ex,
@@ -1221,11 +1236,11 @@
 
   /* ------------------- закреплённая панель тренажёра ------------------ */
   /* Масштаб поля упражнения (кнопки −/+ в заголовке окна). По умолчанию —
-     130%: раньше поле было мелким. */
-  const TRAIN_ZOOM = [1, 1.15, 1.3, 1.5, 1.8];
+     210%: поле занимает почти всю ширину окна упражнения. */
+  const TRAIN_ZOOM = [1, 1.2, 1.5, 1.8, 2.1, 2.4];
   function trainZoomIdx() {
     const z = A.state.trainZoom;
-    return (typeof z === 'number' && z >= 0 && z < TRAIN_ZOOM.length) ? z : 2;
+    return (typeof z === 'number' && z >= 0 && z < TRAIN_ZOOM.length) ? z : 4;
   }
 
   /* Синхронизация закреплённой панели: выбранный тренажёр, кнопки уровней,
@@ -1291,7 +1306,43 @@
     box.__mo.observe(body, { childList: true, subtree: true });
   }
 
-  function startTrainer(track, level, card, trackIdx, keyBase) {
+  /* Вернуться к выбору тренажёров: скрыть раскрытое упражнение и показать карточки. */
+  function collapseTrainer() {
+    const tv = document.getElementById('train-view');
+    if (!tv) return;
+    tv.classList.remove('train-expanded');
+    const host = document.getElementById('train-host'); if (host) host.innerHTML = '';
+    const cb = tv.querySelector('[data-collapse-trainer]'); if (cb) cb.hidden = true;
+    const row = document.getElementById('train-dock-exrow'); if (row) row.hidden = true;
+    const ctr = document.getElementById('train-dock-controls'); if (ctr) ctr.innerHTML = '';
+    const acts = document.getElementById('train-dock-actions'); if (acts) acts.innerHTML = '';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  /* Выбор упражнения из карточки: плавная трансформация «квадратная карточка →
+     широкий блок упражнения» через View Transitions (Chrome/Edge). Если API нет —
+     обычный переход без анимации. */
+  function startTrainerAnim(track, level, card, trackIdx, keyBase) {
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const tv = document.getElementById('train-view');
+    if (!document.startViewTransition || reduce || !card || !tv || tv.classList.contains('train-expanded')) {
+      startTrainer(track, level, card, trackIdx, keyBase);
+      return;
+    }
+    card.style.viewTransitionName = 'train-expand';
+    const vt = document.startViewTransition(() => {
+      startTrainer(track, level, card, trackIdx, keyBase, true);
+      const ex = document.querySelector('#train-host .ex');
+      card.style.viewTransitionName = '';
+      if (ex) ex.style.viewTransitionName = 'train-expand';
+    });
+    if (vt && vt.finished) vt.finished.catch(() => {}).finally(() => {
+      const ex = document.querySelector('#train-host .ex');
+      if (ex) ex.style.viewTransitionName = '';
+    });
+  }
+
+  function startTrainer(track, level, card, trackIdx, keyBase, instantScroll) {
     const spec = track.levels[level - 1];
     if (A.state.trainSel !== track.id) { A.state.trainSel = track.id; A.save(); }
     const zoomIdx = trainZoomIdx();
@@ -1438,12 +1489,19 @@
     watchTrainerControls(box, body);
     syncTrainDock(track, trackIdx, level, spec);
     // Прокручиваем к тренажёру: верх окна — сразу под закреплённой панелью.
+    // В раскрытом виде карточки выбора скрыты: окно упражнения — на всю ширину.
+    const tv = document.getElementById('train-view');
+    if (tv) {
+      tv.classList.add('train-expanded');
+      const cb = tv.querySelector('[data-collapse-trainer]');
+      if (cb) cb.hidden = false;
+    }
     const tbEl = document.querySelector('.topbar');
     const dockEl = document.getElementById('train-dock');
     const tbH = tbEl ? tbEl.getBoundingClientRect().height : 0;
     const dockH = dockEl ? dockEl.getBoundingClientRect().height : 0;
     const head = box.getBoundingClientRect().top + window.pageYOffset;
-    window.scrollTo({ top: Math.max(0, head - tbH - dockH - 14), behavior: 'smooth' });
+    window.scrollTo({ top: Math.max(0, head - tbH - dockH - 14), behavior: instantScroll ? 'auto' : 'smooth' });
     box.classList.add('fresh');
     setTimeout(() => box.classList.remove('fresh'), 1600);
   }
@@ -1455,11 +1513,12 @@
     const tracks = trainTracks();
     const selIdx = Math.max(0, tracks.findIndex(t => t.id === st.trainSel));
     view.innerHTML =
-      '<div class="view">' +
+      '<div class="view" id="train-view">' +
       /* Закреплённая панель: заголовок с настройками, выбор упражнения и кнопки. */
       '<div class="train-dock" id="train-dock">' +
         '<div class="train-dock-row">' +
           '<h1>Тренажёр</h1>' +
+          '<button class="btn btn-ghost btn-sm" data-collapse-trainer hidden>← Все тренажёры</button>' +
           '<span class="hint">уровень открывается после прохождения предыдущего</span>' +
           '<label class="switch" style="margin-left:auto"><input type="checkbox" data-accel' + (st.trainAccel ? ' checked' : '') + '> Ускорение</label>' +
           '<button class="btn btn-ghost btn-sm" data-custom-toggle>Свой текст</button>' +
@@ -1491,6 +1550,7 @@
       '</div>' +
       '<div class="train-grid" data-tracks></div>' +
       '<div id="train-host" style="margin-top:22px"></div>' +
+      '<div class="train-tail" aria-hidden="true"></div>' +
       '</div>';
 
     const dockSel = $('#train-dock-track', view);
@@ -1505,6 +1565,8 @@
       const panel = $('[data-custom-panel]', view);
       if (panel) panel.hidden = !panel.hidden;
     });
+    const collapseBtn = $('[data-collapse-trainer]', view);
+    if (collapseBtn) collapseBtn.addEventListener('click', collapseTrainer);
     syncTrainDock(tracks[selIdx], selIdx);
 
     const grid = $('[data-tracks]', view);
@@ -1524,7 +1586,7 @@
         '<span class="boost" data-boost>' + (boost < 0.999 ? 'ускорение ×' + boost.toFixed(2) : '') + '</span></div>';
       grid.appendChild(card);
       card.querySelectorAll('.lvl').forEach(btn => {
-        btn.addEventListener('click', () => startTrainer(track, +btn.dataset.lvl, card, trackIdx));
+        btn.addEventListener('click', () => startTrainerAnim(track, +btn.dataset.lvl, card, trackIdx));
       });
     });
 
