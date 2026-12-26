@@ -1,5 +1,5 @@
 ﻿/* Service worker: офлайн-кэш курса. При обновлении файлов поднимите VERSION. */
-const VERSION = 'sr14-v57';
+const VERSION = 'sr14-v58';
 const CACHE = 'skorochtenie-' + VERSION;
 
 const ASSETS = [
@@ -12,6 +12,7 @@ const ASSETS = [
   './assets/train.js',
   './assets/app.js',
   './assets/text_questions.js',
+  './assets/recovery_996.json',
   './assets/kids_quest.js',
   './assets/audio/theory.js',
   './assets/img/favicon-32.png',

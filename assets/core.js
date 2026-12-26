@@ -4,7 +4,7 @@
 
   const COURSE = window.COURSE;
   const KEY = 'speedread14_v1';
-  const VERSION = '1.32.0';
+  const VERSION = '1.33.0';
   const VERSION_DATE = '26.12.2026';
 
   const RANKS = COURSE.ranks;
@@ -59,38 +59,68 @@
      Теперь держим три снимка по кругу и всегда можем откатиться.
      Объявлено ДО load(), иначе при первом запуске будет ReferenceError. */
   const BACKUP_KEYS = [KEY + '_bak1', KEY + '_bak2', KEY + '_bak3'];
+  /* «Лучшая копия»: обновляется, только если состояние не хуже уже записанного
+     по шкале прогресса. Защищает от откатa, если основную запись перезапишет
+     старая вкладка или восстановленная из bfcache страница. */
+  const BEST_KEY = KEY + '_best';
   let lastBackup = 0;
 
-  function load() {
-    let raw = null;
+  function stateScore(s) {
+    if (!s || typeof s !== 'object') return -1;
+    return (s.xp || 0) +
+      Object.keys(s.days || {}).length * 1000 +
+      Object.keys(s.quiz || {}).length * 100 +
+      Object.keys(s.ex || {}).length * 15;
+  }
+  function unwrapState(o) {
+    if (!o || typeof o !== 'object') return null;
+    const s = (o.state && typeof o.state === 'object') ? o.state : o;
+    return (s && typeof s === 'object') ? s : null;
+  }
+  function readStored(k) {
+    try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : null; } catch (e) { return null; }
+  }
+  function normalizeState(parsed) {
+    const s = Object.assign(blank(), parsed || {});
+    s.rec = Object.assign(blank().rec, s.rec || {});
+    return s;
+  }
+  function rememberBest(s) {
     try {
-      raw = localStorage.getItem(KEY);
-    } catch (e) {
-      memoryOnly = true;
+      const prev = unwrapState(readStored(BEST_KEY));
+      if (!prev || stateScore(s) >= stateScore(prev)) localStorage.setItem(BEST_KEY, JSON.stringify(s));
+    } catch (e) { /* noop */ }
+  }
+
+  function load() {
+    // Кандидаты: основная запись, три резервные и «лучшая копия». Берём ту,
+    // где больше rev (номер сохранения); для старых данных без rev — ту,
+    // где больше пройдено. Так основная запись, перезаписанная старым
+    // состоянием, не убивает прогресс: его подхватит копия получше.
+    let raw = null;
+    try { raw = localStorage.getItem(KEY); } catch (e) { memoryOnly = true; }
+    let main = null;
+    if (raw) { const o = unwrapState(readStored(KEY)); if (o) main = normalizeState(o); }
+    let best = main, src = main ? 'main' : null;
+    const consider = (o, label) => {
+      const s = unwrapState(o); if (!s) return;
+      const cand = normalizeState(s);
+      if (!best) { best = cand; src = label; return; }
+      const cr = cand.rev || 0, br = best.rev || 0;
+      if (cr > br || (cr === br && stateScore(cand) > stateScore(best))) { best = cand; src = label; }
+    };
+    for (let i = 0; i < BACKUP_KEYS.length; i++) consider(readStored(BACKUP_KEYS[i]), 'bak' + (i + 1));
+    consider(readStored(BEST_KEY), 'best');
+
+    if (!best) { state = blank(); return; }
+    state = best;
+    if (src && src !== 'main') {
+      restoredFromBackup = true;
+      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* noop */ }
     }
-    if (raw) {
-      try {
-        state = Object.assign(blank(), JSON.parse(raw));
-        state.rec = Object.assign(blank().rec, state.rec || {});
-        backupNow();
-        return;
-      } catch (e) {
-        // Запись битая — не стираем её молча, а пробуем резервные копии.
-      }
-    }
-    // Основной ключ пуст или битый — пробуем резервные копии.
-    // ВАЖНО: копии берём ТОЛЬКО если основной ключ был (то есть данные были,
-    // но испортились). На новом устройстве копий быть не должно — иначе
-    // приложение поднимало бы чужой старый прогресс.
-    if (raw !== null || hasBackup()) {
-      const restored = restoreFromBackup();
-      if (restored) {
-        state = restored;
-        try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* noop */ }
-        return;
-      }
-    }
-    state = blank();
+    // НЕ крутим резервные копии при каждой загрузке: раньше каждый reload
+    // сдвигал bak1..3 и мог вытеснить хорошую копию плохой.
+    try { rememberBest(state); } catch (e) { /* noop */ }
   }
 
   function hasBackup() {
@@ -141,9 +171,20 @@
 
   function save() {
     if (memoryOnly) return;
+    // Защита от старой вкладки / восстановленной из bfcache страницы:
+    // в localStorage уже более новое состояние (rev больше) — НЕ ЗАТИРАЕМ его.
+    let storedRev = 0;
+    try { const o = readStored(KEY); if (o && typeof o.rev === 'number') storedRev = o.rev; } catch (e) {}
+    if (storedRev > (state.rev || 0)) {
+      try { window.dispatchEvent(new CustomEvent('sr14-stale')); } catch (e) {}
+      return;
+    }
+    state.rev = Math.max(storedRev, state.rev || 0) + 1;
+    state.savedAt = new Date().toISOString();
     try {
       localStorage.setItem(KEY, JSON.stringify(state));
       backup();
+      rememberBest(state);
       // Дублируем прогресс в файл на диске (если автосохранение включено).
       try { autoBackup.schedule(); } catch (e) { /* noop */ }
     } catch (e) {
@@ -160,11 +201,21 @@
   /* Полная замена состояния из файла (импорт прогресса). */
   function importState(obj) {
     if (!obj || typeof obj !== 'object') throw new Error('не похоже на файл прогресса');
+    if (obj.state) return importState(obj.state);  // файл из резервной копии
     const merged = Object.assign(blank(), obj);
     merged.rec = Object.assign(blank().rec, obj.rec || {});
-    if (obj.state) return importState(obj.state);  // файл из резервной копии
+    // Импорт — явное действие пользователя: его результат должен стать самым
+    // новым, даже если по объёму меньше прежнего прогресса.
+    let maxRev = 0;
+    try { const m = readStored(KEY); maxRev = Math.max(maxRev, (m && m.rev) || 0); } catch (e) {}
+    for (let i = 0; i < BACKUP_KEYS.length; i++) {
+      try { const b = unwrapState(readStored(BACKUP_KEYS[i])); maxRev = Math.max(maxRev, (b && b.rev) || 0); } catch (e) {}
+    }
+    try { const b = unwrapState(readStored(BEST_KEY)); maxRev = Math.max(maxRev, (b && b.rev) || 0); } catch (e) {}
     state = merged;
+    state.rev = Math.max(maxRev, state.rev || 0);
     save();
+    try { backupNow(); } catch (e) { /* noop */ }
     return state;
   }
 
@@ -623,6 +674,17 @@
     }
   };
 
+  // Другая вкладка сохранила более новое состояние — подтягиваем его.
+  try {
+    window.addEventListener('storage', (e) => {
+      if (e.key !== KEY || !e.newValue) return;
+      try {
+        const o = JSON.parse(e.newValue);
+        if ((o.rev || 0) > (state.rev || 0) && document.visibilityState === 'visible') location.reload();
+      } catch (err) { /* noop */ }
+    });
+  } catch (e) { /* noop */ }
+
   /* ------------------------------ exports ----------------------------- */
   window.App = {
     COURSE, RANKS, ACH, ACH_ICON, VERSION, VERSION_DATE,
@@ -631,9 +693,11 @@
     save, load, importState, hadRestore,
     reset() {
       state = blank();
-      // «Начать заново» должно стирать и резервные копии, иначе при следующем
-      // запуске старый прогресс вернётся из копии.
+      try { const o = readStored(KEY); state.rev = (o && o.rev) || 0; } catch (e) {}
+      // «Начать заново» должно стирать и резервные копии, и «лучшую копию»,
+      // иначе при следующем запуске старый прогресс вернётся из копии.
       try { BACKUP_KEYS.forEach(k => localStorage.removeItem(k)); } catch (e) { /* noop */ }
+      try { localStorage.removeItem(BEST_KEY); } catch (e) { /* noop */ }
       save();
     },
     rankOf, addXP, unlock, checkAchievements,

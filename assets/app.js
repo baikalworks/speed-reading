@@ -2424,9 +2424,46 @@
   const settBtn0 = document.getElementById('btn-settings');
   if (settBtn0) settBtn0.addEventListener('click', () => { location.hash = '#/settings'; });
   render();
+  // Старая вкладка пытается сохранить устаревшее состояние — core.js не даёт
+  // ему затереть более новое (rev) и шлёт это событие. Подхватываем актуальное.
+  window.addEventListener('sr14-stale', () => {
+    if (document.visibilityState === 'hidden') return;
+    if (window.__sr14StaleReload) return;
+    window.__sr14StaleReload = true;
+    try { A.toast('Прогресс обновлён в другой вкладке — обновляю страницу', '', '↺'); } catch (e) {}
+    setTimeout(() => { window.__sr14StaleReload = false; location.reload(); }, 900);
+  });
   if (A.hadRestore && A.hadRestore()) {
     A.toast('Прогресс восстановлен из резервной копии', 'ach', '↺');
   }
+  // Разбор потери прогресса 25–26.12.2026: основную запись перезаписала старая
+  // копия (271 XP), но в LevelDB Chrome сохранился снимок 996 XP. Файл
+  // assets/recovery_996.json — точный снимок того прогресса. Предложение
+  // показываем только для ЭТОГО повреждённого состояния (created + xp < 996).
+  (function offerRescue996() {
+    try {
+      const s = A.state;
+      const low = (s.xp || 0) < 996 && !Object.keys(s.days || {}).length &&
+        s.created === '2026-12-24T14:47:01.134Z';
+      if (!low || !window.fetch) return;
+      fetch('assets/recovery_996.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(data => {
+        if (!data || !data.state) return;
+        A.modal('<h3>Найден ваш прежний прогресс</h3>' +
+          '<p>От 25 декабря: <b>996 XP</b>, 39 упражнений, проверки дней 1–4, лучший замер 187 слов/мин.</p>' +
+          '<p class="muted" style="font-size:13px">Сейчас показано 271 XP — старая копия перезаписала основную запись. Восстановить прежний прогресс?</p>' +
+          '<div class="row"><button class="btn btn-ghost" data-close>Оставить как есть</button>' +
+          '<button class="btn btn-primary" data-rescue>Восстановить прогресс</button></div>', {
+          onMount(root, close) {
+            const b = root.querySelector('[data-rescue]');
+            if (b) b.addEventListener('click', () => {
+              try { A.importState(data); close(); location.reload(); }
+              catch (e) { A.toast('Не удалось восстановить: ' + e.message, 'bad', '!'); }
+            });
+          }
+        });
+      }).catch(() => {});
+    } catch (e) { /* noop */ }
+  })();
   // Телефон убивает вкладку в фоне без предупреждения: сохраняем при уходе
   // со страницы и при сворачивании, иначе последние действия теряются.
   window.addEventListener('pagehide', () => { try { A.save(); } catch (e) {} });
