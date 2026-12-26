@@ -118,18 +118,27 @@
     wrap.querySelector('[data-check]').addEventListener('click', () => {
       if (wrap.dataset.done) return;
       wrap.dataset.done = '1';
-      let score = 0;
+      const timedOut = wrap.dataset.timedout === '1';
+      let score = 0, skipped = 0;
       questions.forEach((q, qi) => {
         const qEl = wrap.querySelector('.quiz-q[data-q="' + qi + '"]');
         const sel = qEl.querySelector('.opt.sel');
         const chosen = sel ? +sel.dataset.o : -1;
+        if (chosen < 0) skipped++;
         qEl.querySelectorAll('.opt').forEach((o, oi) => {
           o.style.cursor = 'default';
-          if (oi === q.a) o.classList.add('right');
+          // При таймауте для вопроса без выбора НЕ подсвечиваем правильный
+          // вариант: экран не должен выглядеть так, будто ответ дан и засчитан.
+          if (oi === q.a && !(timedOut && chosen < 0)) o.classList.add('right');
           if (chosen === oi && chosen !== q.a) o.classList.add('wrong');
         });
         if (chosen === q.a) score++;
-        if (q.explain) {
+        if (timedOut && chosen < 0) {
+          const n = el('div', 'why');
+          n.style.cssText = 'font-size:13px;color:#5f6673;margin-top:8px;line-height:1.5';
+          n.textContent = 'Время вышло — ответ не выбран.';
+          qEl.appendChild(n);
+        } else if (q.explain) {
           const why = el('div', 'why');
           why.style.cssText = 'font-size:13px;color:#5f6673;margin-top:8px;line-height:1.5';
           why.innerHTML = '<b>Почему:</b> ' + esc(q.explain);
@@ -137,7 +146,9 @@
         }
       });
       wrap.querySelector('[data-check]').style.display = 'none';
-      wrap.querySelector('[data-count]').textContent = 'Правильно: ' + score + ' из ' + questions.length;
+      wrap.querySelector('[data-count]').textContent = timedOut
+        ? 'Время вышло: верно ' + score + ' из ' + questions.length + (skipped ? ', без ответа ' + skipped : '')
+        : 'Правильно: ' + score + ' из ' + questions.length;
       // Слышно и видно: все верно — фанфары и салют; есть ошибки — мягкий сигнал.
       const allRight = questions.length > 0 && score === questions.length;
       if (allRight) {
@@ -152,12 +163,14 @@
         (score === questions.length
           ? 'background:var(--green-soft);color:#0b6b51'
           : 'background:#fff8ee;color:#8a5a00');
-      sum.textContent = score === questions.length
-        ? '✓ Все ответы верные — ' + score + ' из ' + questions.length
-        : 'Верно ' + score + ' из ' + questions.length +
-          '. Зелёным отмечены правильные варианты, красным — ваши ошибки.';
+      sum.textContent = timedOut
+        ? 'Время вышло: верно ' + score + ' из ' + questions.length + (skipped ? ', без ответа ' + skipped : '') + '.'
+        : (score === questions.length
+          ? '✓ Все ответы верные — ' + score + ' из ' + questions.length
+          : 'Верно ' + score + ' из ' + questions.length +
+            '. Зелёным отмечены правильные варианты, красным — ваши ошибки.');
       wrap.appendChild(sum);
-      if (onDone) onDone({ score: score, total: questions.length });
+      if (onDone) onDone({ score: score, total: questions.length, skipped: skipped, timedOut: timedOut });
     });
   }
 
@@ -2984,19 +2997,27 @@
         stopBtn.disabled = true;
         if (finished) return;
         finished = true;
-        const comp = pct(res.score, res.total);
-        resultBox(body, {
-          tone: res.score === res.total ? 'win' : '',
-          title: 'Сканирование завершено',
-          nums: [
-            { v: res.score + '/' + res.total, l: 'верных ответов' },
-            { v: fmtTime(limit - left), l: 'затрачено' }
-          ],
-          msg: esc(res.score === res.total
-            ? 'Вы нашли всё, не читая текст целиком. Именно так работает режим поиска.'
-            : 'Часть ответов ускользнула. Попробуйте сначала выписать ключевые слова вопроса, а потом вести глаз по цифрам и заголовкам.')
+        const timeUp = !!res.timedOut;
+        const nums = [
+          { v: res.score + '/' + res.total, l: 'верных ответов' },
+          { v: fmtTime(limit - left), l: 'затрачено' }
+        ];
+        if (res.skipped) nums.push({ v: res.skipped, l: 'без ответа' });
+        const box = resultBox(body, {
+          tone: timeUp ? 'lose' : (res.score === res.total ? 'win' : ''),
+          title: timeUp ? 'Время вышло' : 'Сканирование завершено',
+          nums: nums,
+          msg: timeUp
+            ? 'Время вышло — ' + (res.skipped ? 'вы не успели ответить на ' + res.skipped + ' из ' + res.total + ' вопросов. ' : '') +
+              'Неотвеченные вопросы не подсвечены как правильные. Попробуйте ещё раз: отвечайте по мере поиска.'
+            : (res.score === res.total
+              ? 'Вы нашли всё, не читая текст целиком. Именно так работает режим поиска.'
+              : 'Часть ответов ускользнула. Попробуйте сначала выписать ключевые слова вопроса, а потом вести глаз по цифрам и заголовкам.')
         });
-        ctx.complete({ score: res.score, total: res.total, seconds: limit - left }, ex, {});
+        // Можно сразу повторить попытку, не разыскивая упражнение заново.
+        resultActions(box, () => { body.innerHTML = ''; scan(body, ex, ctx); });
+        ctx.complete({ score: res.score, total: res.total, seconds: limit - left,
+          skipped: res.skipped || 0, timeout: timeUp }, ex, {});
       });
       qhost.querySelector('.quiz-actions') && (qhost.querySelector('.quiz-actions').style.visibility = 'visible');
       iv = setInterval(() => {
@@ -3004,6 +3025,10 @@
         timerEl.textContent = fmtTime(Math.max(0, left));
         if (left <= 0) {
           clearInterval(iv);
+          // Сообщаем askQuestions, что это авто-проверка по таймауту: для вопросов
+          // без выбранного ответа правильные варианты зелёным не подсвечиваются.
+          const wrap = qhost.querySelector('.quiz');
+          if (wrap) wrap.dataset.timedout = '1';
           const btn = qhost.querySelector('[data-check]');
           if (btn) btn.click();
         }
