@@ -1,5 +1,5 @@
 ﻿/* Service worker: офлайн-кэш курса. При обновлении файлов поднимите VERSION. */
-const VERSION = 'sr14-v61';
+const VERSION = 'sr14-v62';
 const CACHE = 'skorochtenie-' + VERSION;
 
 const ASSETS = [
