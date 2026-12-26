@@ -196,8 +196,13 @@ main{max-width:1180px;margin:0 auto;padding:30px 28px 90px}
 .theory h3{font-size:24px;margin-bottom:10px}
 .theory p{font-size:18.5px;line-height:1.68;color:#2f3541}
 .theory li{font-size:18px;line-height:1.6}
-.theory figure{margin:26px 0 30px;max-width:100%}
-.theory figure img{width:100%;border:1px solid var(--line);border-radius:14px;display:block;background:#fff}
+/* Схемы (PNG 1600×H) показываем в родном масштабе: раньше width=100% колонки
+   (1124px) сжимал их до 0.70 → подписи 17px превращались в 12px. Теперь
+   картинка выходит за колонку текста (по центру, не шире экрана): 1700px →
+   кегли 17–22px становятся 18–23px, как основной текст теории. */
+.theory figure{position:relative;left:50%;transform:translateX(-50%);
+  width:min(1700px,calc(100vw - 28px));max-width:none;margin:26px 0 30px}
+.theory figure img{width:100%;max-width:100%;height:auto;border:1px solid var(--line);border-radius:14px;display:block;background:#fff}
 .theory figcaption{font-size:14px;color:var(--muted);margin-top:10px}
 .bullets{background:var(--soft);border:1px solid var(--line);border-radius:14px;padding:16px 20px 6px;margin:20px 0}
 .bullets li{margin-bottom:8px;color:#333a46}
