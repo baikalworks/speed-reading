@@ -714,6 +714,25 @@ button,.opt,.day,label{touch-action:manipulation}
 .theory-block.speaking{background:var(--accent-soft)}
 .karaoke-hint{font-size:12px;color:var(--muted);margin:-8px 0 14px}
 
+/* День 1: калькулятор и аудио-плеер теории — в размер основного текста (18.5px).
+   Раньше калькулятор был 13.5px и узкий (640px), плеер — 11.5–12px. */
+.theory .calc{max-width:100%;padding:22px 26px}
+.theory .calc-row{gap:16px;margin-bottom:14px}
+.theory .calc-row label{font-size:18px}
+.theory .calc-row input{width:160px;padding:12px 14px;border-radius:11px;font-size:20px;font-weight:700}
+.theory .calc-out{margin-top:16px;padding-top:14px;font-size:18px}
+.theory .calc-out b{font-size:36px}
+.theory .calc-note{font-size:18.5px}
+.theory .audio-card{max-width:none;padding:14px 18px;gap:14px}
+.theory .audio-card .play{width:44px;height:44px}
+.theory .audio-card .play svg{width:18px;height:18px}
+.theory .audio-card .meta{min-width:200px}
+.theory .audio-card .meta b{font-size:16px}
+.theory .audio-bar{height:6px;margin-top:8px}
+.theory .audio-select{font-size:15px;padding:8px 10px}
+.theory .audio-time{font-size:15px}
+.theory .karaoke-hint{font-size:15px}
+
 /* счёт и метроном */
 .count-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px}
 .beat-lamp{width:12px;height:12px;border-radius:50%;background:var(--violet);opacity:.25;transition:opacity .08s}
